@@ -42,6 +42,11 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .anim.flip{animation:flip .6s cubic-bezier(.2,.7,.3,1) both}
 @keyframes flip{0%{transform:perspective(500px) rotateY(95deg) scale(.9);filter:brightness(.5)}60%{filter:brightness(1.1)}100%{transform:perspective(500px) rotateY(0)}}
 .anim.fade{animation:fade .3s ease-out both}
+.card{position:relative}
+.anim.turn{animation:turn .75s cubic-bezier(.3,.6,.3,1) both}
+.anim.turn::after{content:"";position:absolute;inset:-2.5px;border-radius:inherit;border:2.5px solid #fff;background:radial-gradient(circle at 50% 50%,#c43148 0 18%,transparent 19%),repeating-linear-gradient(45deg,#a3192f 0 4px,#82101f 4px 8px),repeating-linear-gradient(-45deg,#a3192f 0 4px,#82101f 4px 8px);animation:backOff .75s both;animation-delay:inherit}
+@keyframes turn{0%{transform:perspective(500px) rotateY(180deg)}100%{transform:perspective(500px) rotateY(0)}}
+@keyframes backOff{0%,48%{opacity:1}52%,100%{opacity:0}}
 @keyframes fade{from{opacity:0;transform:scale(.5)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -191,7 +196,6 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 <section id="game" class="hide">
   <div class="top">
     <div class="rc">חדר<b id="gCode"></b></div>
-    <span class="gbadge" id="gBadge"></span>
     <span class="sp"></span>
     <button id="setBtn" class="ghost hide" aria-label="הגדרות משחק">⚙</button>
     <button id="fsBtn" class="ghost" aria-label="מסך מלא">⛶</button>
@@ -201,6 +205,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
     <button id="inviteBtn" class="ghost" aria-label="הזמן חברים">➕</button>
   </div>
   <div class="table" id="table">
+    <div class="gbadge" id="gBadge"></div>
     <div class="center">
       <div class="board" id="board"></div>
       <div class="blab hide" id="blab">לוח 2</div>
@@ -276,7 +281,9 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 body.ingame .fsFloat,body.fs .fsFloat{display:none}
 #home,#lobby,#closed{padding-top:62px}
 .top{flex-wrap:nowrap;gap:5px}.top .sp{display:none}
-.top .gbadge{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding:3px 8px}
+.top .rc{flex:1}
+.table .gbadge{position:absolute;left:50%;bottom:21%;transform:translateX(-50%);z-index:1;max-width:80%;overflow:hidden;text-overflow:ellipsis;background:#0005;border-color:#ffffff1a;color:#ffffffcc}
+.table::after{display:none}
 .top button{min-height:36px;min-width:36px;padding:0 6px;font-size:15px;flex:none}
 .table{margin:46px auto 30px}
 #game:has(#acts:not(.hide)) .mine{min-height:72px}
@@ -872,21 +879,21 @@ function renderGame(){
   const board=h?h.board:[],blab=$('blab');let lab='';
   if(BJ){const d=h&&h.bj?h.bj.dealer:[],open=h&&h.phase==='showdown';
     $('board').innerHTML=d.length?d.map((c,i)=>{if(i===1&&!open)return cardH(null);if(i===0)return cardH(c);
-        const a=open&&plan.t[i]!=null?anAbs(`q${h.no}-${i}`,rvStart+plan.t[i],650):{c:'',s:''};return cardH(c,a.c+' flip',a.s)}).join('')
+        const a=open&&plan.t[i]!=null?anAbs(`q${h.no}-${i}`,rvStart+plan.t[i],750):{c:'',s:''};return cardH(c,a.c+' turn',a.s)}).join('')
       :'<div class="slot"></div><div class="slot"></div>';
     if(d.length)lab=open&&!revealing?'הבנק: '+bjVal(d).t:'הבנק מראה '+bjVal([d[0]]).t;
     $('board2').classList.add('hide')}
   else{
     const nb=h?board.findIndex((c,i)=>!seen.has(`b${h.no}-${i}`)):-1;
-    let cards=board.map((c,i)=>{const a=res&&h.ran&&i>=(h.runFrom||0)&&plan.t[i]!=null?anAbs(`b${h.no}-${i}`,rvStart+plan.t[i],650):an(`b${h.no}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+' flip',a.s)}).join('');
+    let cards=board.map((c,i)=>{const run=res&&h.ran&&i>=(h.runFrom||0)&&plan.t[i]!=null,a=run?anAbs(`b${h.no}-${i}`,rvStart+plan.t[i],750):an(`b${h.no}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+(run?' turn':' flip'),a.s)}).join('');
     // יד שנגמרה בקיפול: מראים מה היה נפתח
     const ghost=res&&!res.note&&!h.ran&&!Object.keys(res.shown||{}).length&&board.length<5&&DK&&DK.no===h.no?DK.deck.slice(h.dp,h.dp+5-board.length):null;
-    if(ghost){cards+=ghost.map((c,i)=>{const a=an(`g${h.no}-${i}`,1300+i*450,650);return cardH(c,'ghost '+a.c+' flip',a.s)}).join('');lab='👀 מה היה נפתח'}
+    if(ghost){cards+=ghost.map((c,i)=>{const a=an(`g${h.no}-${i}`,1300+i*450,750);return cardH(c,'ghost '+a.c+' turn',a.s)}).join('');lab='👀 מה היה נפתח'}
     else cards+='<div class="slot"></div>'.repeat(5-board.length);
     $('board').innerHTML=cards;
     const b2=h&&h.board2;$('board2').classList.toggle('hide',!b2);
     if(b2){let base=0;while(base<5&&b2[base]===board[base])base++;lab='לוח 2';
-      $('board2').innerHTML=b2.map((c,i)=>{if(i<base)return cardH(c,'dim');const a=plan.t2&&plan.t2[i]!=null?anAbs(`c${h.no}-${i}`,rvStart+plan.t2[i],650):an(`c${h.no}-${i}`,0,650);return cardH(c,a.c+' flip',a.s)}).join('')}}
+      $('board2').innerHTML=b2.map((c,i)=>{if(i<base)return cardH(c,'dim');const a=plan.t2&&plan.t2[i]!=null?anAbs(`c${h.no}-${i}`,rvStart+plan.t2[i],750):an(`c${h.no}-${i}`,0,650);return cardH(c,a.c+' turn',a.s)}).join('')}}
   blab.textContent=lab;blab.classList.toggle('hide',!lab);
   const pot=h?h.pot+h.order.reduce((t,u)=>t+h.ps[u].bet,0):0;
   $('pot').innerHTML=`<i class="chip"></i>${BJ?'על השולחן':'קופה'} ₪${pot}`;$('pot').classList.toggle('hide',!pot);
@@ -1111,7 +1118,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-10.10';
+const APP_V='2026-12-10.11';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
