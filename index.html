@@ -35,6 +35,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .hero{display:flex;justify-content:center;gap:6px;margin:10px 0 18px}
 .hero .card{width:64px;height:90px;font-size:26px}
 .hero .card:nth-child(1){transform:rotate(-12deg) translateY(8px)}.hero .card:nth-child(3){transform:rotate(12deg) translateY(8px)}
+.conn{font-size:14px;color:var(--mute);margin:-8px 0 8px}.conn.ok{color:#7fd6a8}.conn.err{color:#fff;background:#7a1c28;border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:15px;direction:rtl}.conn.err code{direction:ltr;display:inline-block;font-size:12px;opacity:.8}
 .or{display:flex;align-items:center;gap:10px;color:var(--mute);margin:22px 0 4px;font-size:14px}.or::before,.or::after{content:"";flex:1;height:1px;background:#ffffff25}
 .setup ol{padding-inline-start:20px}.setup li{margin:8px 0}
 .setup code{background:#0007;padding:1px 6px;border-radius:6px;direction:ltr;display:inline-block}
@@ -53,6 +54,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
   <div class="hero" aria-hidden="true" id="heroCards"></div>
   <h1>פוקר עם החברים</h1>
   <p class="sub">טקסס הולדם לכיף, בלי כסף אמיתי ובלי הרשמה.</p>
+  <div id="conn" class="conn">מתחבר לשרת…</div>
   <label for="nameIn">איך קוראים לך?</label>
   <input id="nameIn" maxlength="16" placeholder="השם שיופיע ליד השולחן" autocomplete="nickname">
   <div id="joinBox" class="hide">
@@ -324,9 +326,29 @@ async function init(){
   const V='10.12.2',B=`https://www.gstatic.com/firebasejs/${V}/`;
   const [app,auth,fs]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
   F=fs;const fa=app.initializeApp(firebaseConfig);D=fs.getFirestore(fa);A=auth.getAuth(fa);
-  auth.onAuthStateChanged(A,u=>{if(u&&!uid){uid=u.uid;route()}});
-  try{await auth.signInAnonymously(A)}catch(e){show('home');toast('בעיה בחיבור ל-Firebase: '+e.code)}
+  route();
+  auth.onAuthStateChanged(A,u=>{if(u&&!uid){uid=u.uid;setConn('ok','מחובר ✓')}});
+  try{await auth.signInAnonymously(A)}catch(e){console.error(e);setConn('err',explain(e))}
 }
+function setConn(kind,msg){const c=$('conn');c.className='conn '+kind;c.innerHTML=msg}
+function explain(e){const c=(e&&e.code)||(e&&e.message)||'unknown';
+  const m={
+    'auth/admin-restricted-operation':'הכניסה האנונימית לא מופעלת. ב-Firebase: Authentication ← Sign-in method ← Anonymous ← Enable ← Save.',
+    'auth/operation-not-allowed':'הכניסה האנונימית לא מופעלת. ב-Firebase: Authentication ← Sign-in method ← Anonymous ← Enable ← Save.',
+    'auth/configuration-not-found':'Authentication עוד לא הופעל בפרויקט. ב-Firebase: Authentication ← Get started, ואז להפעיל Anonymous.',
+    'auth/unauthorized-domain':'האתר לא מאושר. ב-Firebase: Authentication ← Settings ← Authorized domains ← Add domain: '+esc(location.hostname),
+    'auth/requests-from-referer-are-blocked':'האתר לא מאושר. ב-Firebase: Authentication ← Settings ← Authorized domains ← Add domain: '+esc(location.hostname),
+    'auth/api-key-not-valid':'מפתח ה-API בקובץ שגוי. תשלח ל-Claude את firebaseConfig כטקסט.',
+    'auth/invalid-api-key':'מפתח ה-API בקובץ שגוי. תשלח ל-Claude את firebaseConfig כטקסט.',
+    'auth/network-request-failed':'אין חיבור לאינטרנט, או שמשהו חוסם את Firebase (למשל חוסם פרסומות).',
+    'permission-denied':'Firestore חסם את הפעולה. בדוק שהדבקת את כללי האבטחה ב-Firestore ← Rules ולחצת Publish.',
+    'not-found':'לא נמצא מסד נתונים Firestore בפרויקט. ב-Firebase: Firestore Database ← Create database.',
+    'failed-precondition':'מסד הנתונים Firestore לא מוכן. בדוק ב-Firebase שהוא נוצר במהדורה Standard.',
+    'timeout':'Firestore לא עונה. בדוק ב-Firebase שמסד הנתונים נוצר (Firestore Database) במהדורה Standard.',
+    'unavailable':'Firestore לא זמין כרגע. בדוק את החיבור לאינטרנט ונסה שוב.'};
+  const k=Object.keys(m).find(k=>c===k||c.endsWith('/'+k)||String(c).includes(k));
+  return (k?m[k]:'שגיאה לא מוכרת. צלם את זה ושלח ל-Claude.')+'<br><code>'+esc(c)+'</code>'}
+const withTimeout=(p,ms=12000)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),ms))]);
 function route(){
   $('nameIn').value=store.get('pk_name')||'';
   const q=new URLSearchParams(location.search).get('room');
@@ -335,19 +357,20 @@ function route(){
 }
 const roomRef=()=>F.doc(D,'rooms',code);
 const sub=(...p)=>F.doc(D,'rooms',code,...p);
+function ready(){if(uid)return true;const c=$('conn');if(!c.classList.contains('err'))setConn('err','עדיין לא מחובר לשרת. חכה כמה שניות ונסה שוב. אם זה לא משתנה, צלם את המסך ושלח ל-Claude.');c.scrollIntoView({block:'center'});return false}
 function myName(){const n=$('nameIn').value.trim().slice(0,16);if(!n){toast('קודם תבחר שם');$('nameIn').focus();return null}store.set('pk_name',n);return n}
 const genCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(5);crypto.getRandomValues(r);return[...r].map(x=>a[x%a.length]).join('')};
 
-$('createBtn').onclick=async()=>{const name=myName();if(!name||!uid)return;$('createBtn').disabled=true;
+$('createBtn').onclick=async()=>{const name=myName();if(!name||!ready())return;$('createBtn').disabled=true;$('createBtn').textContent='יוצר חדר…';
   try{code=genCode();
     const room={host:uid,code,status:'lobby',settings:{start:50,sb:1,bb:2},seats:[{uid,name,chips:0}],hand:null,handNo:0,created:Date.now()};
-    await F.setDoc(roomRef(),room);await F.setDoc(sub('players',uid),{name,t:Date.now()});enter()}
-  catch(e){toast('לא הצלחתי ליצור חדר: '+(e.code||e.message))}finally{$('createBtn').disabled=false}};
-async function join(c){const name=myName();if(!name||!uid)return;
+    await withTimeout(F.setDoc(roomRef(),room));await withTimeout(F.setDoc(sub('players',uid),{name,t:Date.now()}));enter()}
+  catch(e){console.error(e);setConn('err','לא הצלחתי ליצור חדר. '+explain(e))}finally{$('createBtn').disabled=false;$('createBtn').textContent='צור חדר חדש'}};
+async function join(c){const name=myName();if(!name||!ready())return;
   code=c.trim().toUpperCase();if(!/^[A-Z0-9]{4,6}$/.test(code)){toast('קוד לא תקין');return}
-  try{const snap=await F.getDoc(roomRef());if(!snap.exists()){toast('לא מצאתי חדר עם הקוד הזה');return}
-    await F.setDoc(sub('players',uid),{name,t:Date.now()});enter()}
-  catch(e){toast('לא הצלחתי להיכנס: '+(e.code||e.message))}}
+  try{const snap=await withTimeout(F.getDoc(roomRef()));if(!snap.exists()){toast('לא מצאתי חדר עם הקוד הזה');return}
+    await withTimeout(F.setDoc(sub('players',uid),{name,t:Date.now()}));enter()}
+  catch(e){console.error(e);setConn('err','לא הצלחתי להיכנס. '+explain(e))}}
 $('joinBtn').onclick=()=>join(new URLSearchParams(location.search).get('room')||'');
 $('codeBtn').onclick=()=>join($('codeIn').value);
 
@@ -512,7 +535,7 @@ function renderActs(h,my,me){
   $('aRaise').onclick=()=>act('raise',+r.value);
 }
 addEventListener('resize',()=>{if(R&&R.status!=='lobby')renderGame()});
-init();
+init().catch(e=>{console.error(e);show('home');setConn('err','לא הצלחתי לטעון את Firebase. '+explain(e))});
 }
 </script>
 </body>
