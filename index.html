@@ -272,6 +272,9 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 </style>
 <style>
 #game{min-height:100dvh}
+.fsFloat{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:20;min-height:38px;padding:0 12px;font-size:14px;background:#0008}
+body.ingame .fsFloat,body.fs .fsFloat{display:none}
+#home,#lobby,#closed{padding-top:62px}
 .top{flex-wrap:nowrap;gap:5px}.top .sp{display:none}
 .top .gbadge{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding:3px 8px}
 .top button{min-height:36px;min-width:36px;padding:0 6px;font-size:15px;flex:none}
@@ -295,6 +298,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .closed{max-width:520px;margin:0 auto;padding:30px 18px}
 .newv{position:fixed;inset-inline:12px;top:10px;z-index:90;background:var(--gold);color:#24170a;border-radius:14px;padding:10px 14px;text-align:center;font-weight:700;box-shadow:0 8px 24px #000a;cursor:pointer;max-width:480px;margin:auto}
 </style>
+<button id="fsFloat" class="ghost fsFloat" aria-label="מסך מלא">⛶ מסך מלא</button>
 <div id="gamePop" class="gamePop hide" aria-live="polite"></div>
 <div id="newV" class="newv hide" role="button">✨ יש גרסה חדשה של המשחק. לחץ כאן לרענון</div>
 <div id="ledOv" class="overlay hide"><div class="sheet" role="dialog" aria-label="טבלת כסף">
@@ -571,7 +575,7 @@ const cardH=(c,cls='',st='')=>c?`<div class="card ${'hd'.includes(c[1])?'r':''} 
 const COLS=['#f2c14e','#7fd6a8','#f28b82','#8ab4f8','#fdd663','#c58af9','#78d9ec','#fcad70','#e8eaed'];
 const SHEEP=`<svg viewBox="0 0 120 90" aria-hidden="true"><g fill="#fff" stroke="#3a3a3a" stroke-width="2.5"><circle cx="40" cy="42" r="17"/><circle cx="60" cy="34" r="18"/><circle cx="80" cy="42" r="17"/><circle cx="50" cy="56" r="17"/><circle cx="72" cy="57" r="16"/><circle cx="33" cy="56" r="13"/></g><g fill="#3a3a3a"><rect x="40" y="66" width="6" height="18" rx="3"/><rect x="54" y="68" width="6" height="18" rx="3"/><rect x="68" y="68" width="6" height="18" rx="3"/><rect x="80" y="64" width="6" height="18" rx="3"/></g><ellipse cx="96" cy="40" rx="15" ry="18" fill="#3a3a3a"/><ellipse cx="85" cy="28" rx="9" ry="5" fill="#3a3a3a" transform="rotate(-25 85 28)"/><ellipse cx="108" cy="27" rx="9" ry="5" fill="#3a3a3a" transform="rotate(25 108 27)"/><circle cx="91" cy="38" r="4.5" fill="#fff"/><circle cx="102" cy="38" r="4.5" fill="#fff"/><circle cx="92" cy="39" r="2" fill="#111"/><circle cx="101" cy="39" r="2" fill="#111"/><ellipse cx="96.5" cy="50" rx="4" ry="2.4" fill="#f6a6b2"/><g fill="#fff" stroke="#3a3a3a" stroke-width="2"><circle cx="90" cy="24" r="6"/><circle cx="100" cy="22" r="6"/></g></svg>`;
 let toastT;function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),3200)}
-function show(id){['setup','home','lobby','game','closed'].forEach(x=>$(x).classList.toggle('hide',x!==id))}
+function show(id){['setup','home','lobby','game','closed'].forEach(x=>$(x).classList.toggle('hide',x!==id));document.body.classList.toggle('ingame',id==='game')}
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 $('heroCards').innerHTML=['Qd','Kh','As'].map(c=>cardH(c)).join('');
 
@@ -1107,14 +1111,16 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-10.9';
+const APP_V='2026-12-10.10';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
-$('fsBtn').onclick=async()=>{const d=document,el=d.documentElement;
+const goFull=async()=>{const d=document,el=d.documentElement;
   try{if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d)}
     else if(el.requestFullscreen||el.webkitRequestFullscreen){await (el.requestFullscreen||el.webkitRequestFullscreen).call(el,{navigationUI:'hide'})}
     else toast('באייפון: לחץ על "שתף" ← "הוסף למסך הבית", ומשם המשחק נפתח על כל המסך')}
   catch(e){toast('באייפון: לחץ על "שתף" ← "הוסף למסך הבית", ומשם המשחק נפתח על כל המסך')}};
+$('fsBtn').onclick=goFull;$('fsFloat').onclick=goFull;
+['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>document.body.classList.toggle('fs',!!(document.fullscreenElement||document.webkitFullscreenElement))));
 function ledgerHTML(){if(!R)return'';const h=R.hand,st=R.settings;
   const rows=R.seats.map(s=>{const p=h&&!h.results&&h.ps&&h.ps[s.uid],inPlay=p?(h.game==='blackjack'?p.bet:p.total):0,buy=s.buy??st.start,now=s.chips+inPlay;return{n:s.name,buy,now,d:now-buy}}).sort((a,b)=>b.d-a.d);
   return `<table class="led"><thead><tr><th>שחקן</th><th class="n">הכניס</th><th class="n">יש עכשיו</th><th class="n">רווח/הפסד</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.n)}</td><td class="n">₪${r.buy}</td><td class="n">₪${r.now}</td><td class="n ${r.d>0?'up':r.d<0?'dn':''}">${r.d>0?'+':r.d<0?'−':''}₪${Math.abs(r.d)}</td></tr>`).join('')}</tbody></table>`}
