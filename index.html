@@ -189,6 +189,8 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
   <div class="table" id="table">
     <div class="center">
       <div class="board" id="board"></div>
+      <div class="blab hide" id="blab">לוח 2</div>
+      <div class="board b2 hide" id="board2"></div>
       <div class="pot hide" id="pot"></div>
       <div class="last" id="last"></div>
       <div class="res hide" id="res"></div>
@@ -197,6 +199,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
   <div class="me">
     <div class="mine" id="mine"></div>
     <div class="status" id="status"></div>
+    <div class="vote hide" id="vote"></div>
     <div class="acts hide" id="acts">
       <button class="foldb" id="aFold">קיפול</button>
       <button id="aCall"></button>
@@ -240,6 +243,17 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.3);opacity:0}}
 @keyframes shake{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
 </style>
+<style>
+.games{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+.board.b2{min-height:0;margin-top:-2px}.board.b2 .card,.board.b2 .slot{width:34px;height:48px;font-size:14px}
+.blab{font-size:11px;color:var(--mute);margin:-4px 0 -2px}
+.vote{background:#000a;border:1.5px solid var(--gold);border-radius:16px;padding:10px 12px;text-align:center;display:grid;gap:8px}
+.vote b{color:var(--gold)}.vote .row button{min-height:44px}
+.bl{font-size:12px;color:var(--mute)}
+.mine .card.pick{cursor:pointer;transition:transform .15s,box-shadow .15s}
+.mine .card.sel{transform:translateY(-14px) rotate(-4deg);box-shadow:0 0 0 3px var(--red),0 8px 16px #000a;opacity:.85}
+.res small{color:var(--mute)}
+</style>
 <div id="bubble" class="bubble hide"></div>
 <div id="chat" class="chat hide" role="dialog" aria-label="צ׳אט השולחן">
   <header>צ׳אט השולחן<button id="chatClose" class="ghost" aria-label="סגור">×</button></header>
@@ -254,6 +268,15 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
     <div id="formS"></div>
     <button id="setSave" style="width:100%;margin-top:16px">שמור</button>
     <button id="pauseBtn" class="ghost" style="width:100%;margin-top:10px"></button>
+  </div>
+</div>
+<div id="pickOv" class="overlay hide">
+  <div class="sheet" role="dialog" aria-label="בחירת משחק">
+    <h3>אתה הדילר! מה משחקים?<button id="pickClose" class="ghost" aria-label="סגור">×</button></h3>
+    <div class="games" id="pickGames"></div>
+    <p class="hint" id="pickHint"></p>
+    <div id="pickAnteBox"><label for="pickAnte">כמה כל אחד שם לפני הקלפים (אנטה)</label><input id="pickAnte" type="number" inputmode="numeric" min="0" value="1"></div>
+    <button id="pickGo" style="width:100%;margin-top:16px">חלק!</button>
   </div>
 </div>
 <div id="sheepPop" class="sheepPop hide" aria-live="polite"></div>
@@ -298,9 +321,9 @@ function cmpS(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]|
 function best(cs){let b=null;const n=cs.length;
   for(let a=0;a<n;a++)for(let c=a+1;c<n;c++)for(let d=c+1;d<n;d++)for(let e=d+1;e<n;e++)for(let f=e+1;f<n;f++){const s=score5([cs[a],cs[c],cs[d],cs[e],cs[f]]);if(!b||cmpS(s,b)>0)b=s}
   return b}
-const holesN=g=>g==='omaha5'?5:g==='omaha4'?4:2;
-const GAMES={holdem:'טקסס הולדם',omaha4:'אומה 4',omaha5:'אומה 5'};
-function bestFor(game,hl,board){if(game==='holdem'||!game)return best(hl.concat(board));let b=null;
+const holesN=g=>g==='omaha5'?5:g==='omaha4'?4:(g==='pine_before'||g==='pine_after')?3:2;
+const GAMES={holdem:'טקסס הולדם',omaha4:'אומה 4',omaha5:'אומה 5',pine_before:'אננס לפני הפלופ',pine_after:'אננס אחרי הפלופ'};
+function bestFor(game,hl,board){if(!String(game).startsWith('omaha'))return best(hl.concat(board));let b=null;
   for(let a=0;a<hl.length;a++)for(let c=a+1;c<hl.length;c++)for(let x=0;x<board.length;x++)for(let y=x+1;y<board.length;y++)for(let z=y+1;z<board.length;z++){const s=score5([hl[a],hl[c],board[x],board[y],board[z]]);if(!b||cmpS(s,b)>0)b=s}
   return b}
 const HN=['קלף גבוה','זוג','שני זוגות','שלישייה','רצף','צבע','פול האוס','רביעייה','רצף בצבע'];
@@ -312,25 +335,31 @@ function nextToAct(h,from){const o=h.order,n=o.length,i0=o.indexOf(from);
   return null}
 function put(S,h,u,a){const s=seatOf(S,u),p=h.ps[u];a=Math.max(0,Math.min(a,s.chips));s.chips-=a;p.bet+=a;p.total+=a;if(s.chips===0)p.allin=true;return a}
 function collect(h){h.order.forEach(u=>{h.pot+=h.ps[u].bet;h.ps[u].bet=0})}
+const BLIND_GAMES=['holdem','pine_before'];
+function nextDealer(S){const ids=S.seats.filter(s=>s.chips>0).map(s=>s.uid);if(ids.length<2)return null;
+  const all=S.seats.map(s=>s.uid),pd=S.hand&&S.hand.dealer;
+  if(pd&&all.includes(pd)){const i0=all.indexOf(pd);for(let k=1;k<=all.length;k++){const u=all[(i0+k)%all.length];if(ids.includes(u))return u}}
+  return ids[0]}
 function startHand(S,deck){
   const ids=S.seats.filter(s=>s.chips>0).map(s=>s.uid);
   if(ids.length<2)return null;
-  const all=S.seats.map(s=>s.uid),pd=S.hand&&S.hand.dealer;let dealer=null;
-  if(pd&&all.includes(pd)){const i0=all.indexOf(pd);for(let k=1;k<=all.length;k++){const u=all[(i0+k)%all.length];if(ids.includes(u)){dealer=u;break}}}
-  if(!dealer)dealer=ids[0];
+  const dealer=nextDealer(S);
   const ps={};ids.forEach(u=>ps[u]={bet:0,total:0,folded:false,allin:false,acted:false});
   S.handNo=(S.handNo||0)+1;
   const game=S.settings.game||'holdem',k=holesN(game);
-  const h={no:S.handNo,game,k,seq:0,dealer,order:ids,ps,board:[],pot:0,curBet:0,minRaise:S.settings.bb,phase:'preflop',toAct:null,last:null,results:null,dp:ids.length*k};
+  const h={no:S.handNo,game,k,seq:0,dealer,order:ids,ps,board:[],board2:null,pot:0,curBet:0,minRaise:S.settings.bb,phase:'preflop',toAct:null,last:null,results:null,dp:ids.length*k,disc:{},discard:null,rit:null};
   S.hand=h;
-  if(game==='holdem'){
+  const pending=()=>{const o={};ids.forEach(u=>o[u]=true);return o};
+  if(BLIND_GAMES.includes(game)){
     h.curBet=S.settings.bb;
     h.sb=ids.length===2?dealer:after(ids,dealer,1);h.bb=after(ids,h.sb,1);
     put(S,h,h.sb,S.settings.sb);put(S,h,h.bb,S.settings.bb);
+    if(game==='pine_before'){h.discard=pending();return h}
     h.toAct=h.bb;advance(S,deck);
   }else{
     const ante=Math.max(0,S.settings.ante||0);
     if(ante)ids.forEach(u=>put(S,h,u,ante));
+    if(game==='pine_after'){collect(h);h.phase='flop';h.board.push(deck[h.dp++],deck[h.dp++],deck[h.dp++]);h.curBet=0;h.discard=pending();return h}
     nextStreet(S,deck);
   }
   return h}
@@ -344,31 +373,56 @@ function nextStreet(S,deck){const h=S.hand;
   collect(h);
   const live=h.order.filter(u=>!h.ps[u].folded);
   const actors=live.filter(u=>!h.ps[u].allin);
-  if(h.phase==='river'||actors.length<=1){while(h.board.length<5)h.board.push(deck[h.dp++]);showdown(S,deck);return}
+  if(h.phase==='river'||actors.length<=1){goAllin(S,deck);return}
   if(h.phase==='preflop'){h.phase='flop';h.board.push(deck[h.dp++],deck[h.dp++],deck[h.dp++])}
   else{h.phase=h.phase==='flop'?'turn':'river';h.board.push(deck[h.dp++])}
   h.curBet=0;h.minRaise=S.settings.bb;h.order.forEach(u=>h.ps[u].acted=false);
   h.toAct=nextToAct(h,h.dealer)}
-function holesOf(h,deck){const o={},k=h.k||2;h.order.forEach((u,i)=>o[u]=deck.slice(k*i,k*i+k));return o}
+// אין יותר הימורים: אם נשארו קלפים לפתוח, עוצרים להצבעה על ריצה פעמיים
+function goAllin(S,deck){const h=S.hand;
+  if(h.board.length>=5){showdown(S,deck);return}
+  const need=5-h.board.length;
+  h.phase='allin';h.toAct=null;h.rit={ok:h.dp+2*need<=deck.length,prop:null,yes:{}}}
+function resolveAllin(S,deck,twice){const h=S.hand;
+  if(!h||h.phase!=='allin')return false;
+  twice=twice&&h.rit&&h.rit.ok;
+  const base=h.board.slice();while(h.board.length<5)h.board.push(deck[h.dp++]);
+  if(twice){const b2=base.slice();while(b2.length<5)b2.push(deck[h.dp++]);h.board2=b2}
+  h.ran=twice?2:1;h.rit=null;showdown(S,deck);return true}
+// אננס: כל אחד זורק קלף אחד
+function applyDiscard(S,uid,idx,deck){const h=S.hand;
+  if(!h||!h.discard||!h.discard[uid])return false;
+  idx=Math.floor(+idx);if(!(idx>=0&&idx<h.k))return false;
+  h.disc[uid]=idx;delete h.discard[uid];h.seq=(h.seq||0)+1;
+  if(Object.keys(h.discard).length)return true;
+  h.discard=null;
+  if(h.phase==='preflop'){h.toAct=h.bb;advance(S,deck);return true}
+  const live=h.order.filter(u=>!h.ps[u].folded),actors=live.filter(u=>!h.ps[u].allin);
+  if(actors.length<=1){goAllin(S,deck);return true}
+  h.curBet=0;h.minRaise=S.settings.bb;h.order.forEach(u=>h.ps[u].acted=false);h.toAct=nextToAct(h,h.dealer);return true}
+function holesOf(h,deck){const o={},k=h.k||2;h.order.forEach((u,i)=>{const c=deck.slice(k*i,k*i+k),d=h.disc&&h.disc[u];if(d!=null&&d>=0)c.splice(d,1);o[u]=c});return o}
 function showdown(S,deck){const h=S.hand;
-  const live=h.order.filter(u=>!h.ps[u].folded),holes=holesOf(h,deck),sc={},names={},shown={};
-  live.forEach(u=>{sc[u]=bestFor(h.game,holes[u],h.board);names[u]=handName(sc[u]);shown[u]=holes[u]});
+  const live=h.order.filter(u=>!h.ps[u].folded),holes=holesOf(h,deck),shown={},names={};
+  live.forEach(u=>shown[u]=holes[u]);
   const levels=[...new Set(live.map(u=>h.ps[u].total))].sort((a,b)=>a-b);
   let prev=0;const pots=[];
   for(const L of levels){let amt=0;h.order.forEach(u=>{amt+=Math.max(0,Math.min(h.ps[u].total,L)-prev)});pots.push({amt,el:live.filter(u=>h.ps[u].total>=L)});prev=L}
   let rest=0;h.order.forEach(u=>{rest+=Math.max(0,h.ps[u].total-prev)});pots[pots.length-1].amt+=rest;
   const pos=u=>(h.order.indexOf(u)-h.order.indexOf(h.dealer)+h.order.length)%h.order.length||h.order.length;
-  const wins={};
-  for(const p of pots){if(!p.amt)continue;let top=null;
-    p.el.forEach(u=>{if(!top||cmpS(sc[u],top)>0)top=sc[u]});
-    const w=p.el.filter(u=>cmpS(sc[u],top)===0).sort((a,b)=>pos(a)-pos(b));
-    const sh=Math.floor(p.amt/w.length);let rem=p.amt-sh*w.length;
-    w.forEach(u=>{wins[u]=(wins[u]||0)+sh+(rem>0?1:0);rem--})}
-  award(S,wins,shown,names)}
+  const boards=h.board2?[h.board,h.board2]:[h.board],wins={},byBoard=[];
+  boards.forEach((bd,bi)=>{const sc={},bw={};live.forEach(u=>sc[u]=bestFor(h.game,holes[u],bd));
+    for(const p of pots){const amt=boards.length===1?p.amt:(bi===0?Math.ceil(p.amt/2):Math.floor(p.amt/2));if(!amt)continue;let top=null;
+      p.el.forEach(u=>{if(!top||cmpS(sc[u],top)>0)top=sc[u]});
+      const w=p.el.filter(u=>cmpS(sc[u],top)===0).sort((a,b)=>pos(a)-pos(b));
+      const sh=Math.floor(amt/w.length);let rem=amt-sh*w.length;
+      w.forEach(u=>{bw[u]=(bw[u]||0)+sh+(rem>0?1:0);rem--})}
+    Object.entries(bw).forEach(([u,a])=>{wins[u]=(wins[u]||0)+a;if(!names[u])names[u]=handName(sc[u])});
+    byBoard.push(Object.entries(bw).map(([uid,amount])=>({uid,amount,hand:handName(sc[uid])})))});
+  award(S,wins,shown,names);if(boards.length>1)h.results.byBoard=byBoard}
 function award(S,wins,shown,names){const h=S.hand;
   Object.entries(wins).forEach(([u,a])=>{seatOf(S,u).chips+=a});
   h.results={wins:Object.entries(wins).map(([uid,amount])=>({uid,amount,hand:names[uid]||null})),shown};
-  h.pot=0;h.phase='showdown';h.toAct=null}
+  h.pot=0;h.phase='showdown';h.toAct=null;h.discard=null;h.rit=null}
 function applyAction(S,uid,type,amt,deck){const h=S.hand;
   if(!h||h.phase==='showdown'||h.toAct!==uid)return false;
   const p=h.ps[uid],s=seatOf(S,uid),toCall=h.curBet-p.bet;let text;
@@ -503,17 +557,22 @@ $('formL').innerHTML=formHTML('l',true);$('formS').innerHTML=formHTML('s',false)
 const formGame={l:'holdem',s:'holdem'};
 function setFormGame(p,g){formGame[p]=g;
   $(p+'Games').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
-  const om=g!=='holdem';
+  const om=!BLIND_GAMES.includes(g);
   document.querySelectorAll(`#${p==='l'?'formL':'formS'} .fh`).forEach(e=>e.classList.toggle('hide',om));
   document.querySelectorAll(`#${p==='l'?'formL':'formS'} .fo`).forEach(e=>e.classList.toggle('hide',!om));
   $(p+'BbL').textContent=om?'הימור מינימלי':'בליינד גדול';
-  $(p+'Hint').textContent=om?`${holesN(g)} קלפים לכל אחד. כולם שמים אנטה, ומדברים פעם ראשונה אחרי הפלופ. ביד משתמשים בדיוק ב־2 קלפים שלך וב־3 מהשולחן.`:'2 קלפים לכל אחד, בליינדים ודיבור לפני הפלופ.'}
+  $(p+'Hint').textContent=HINT[g]}
+const HINT={holdem:'2 קלפים לכל אחד, בליינדים ודיבור לפני הפלופ.',
+  omaha4:'4 קלפים לכל אחד. כולם שמים אנטה, ומדברים פעם ראשונה אחרי הפלופ. ביד משתמשים בדיוק ב־2 קלפים שלך וב־3 מהשולחן.',
+  omaha5:'5 קלפים לכל אחד. כולם שמים אנטה, ומדברים פעם ראשונה אחרי הפלופ. ביד משתמשים בדיוק ב־2 קלפים שלך וב־3 מהשולחן.',
+  pine_before:'3 קלפים לכל אחד. לפני שמהמרים כל אחד זורק קלף ונשאר עם 2, ואז ממשיכים כמו הולדם עם בליינדים.',
+  pine_after:'כולם שמים אנטה ומקבלים 3 קלפים. הפלופ נפתח מיד, כל אחד זורק קלף ונשאר עם 2, ואז מהמרים כרגיל.'};
 ['l','s'].forEach(p=>$(p+'Games').querySelectorAll('button').forEach(b=>b.onclick=()=>setFormGame(p,b.dataset.g)));
 setFormGame('l','holdem');
 function fillForm(p,st){setFormGame(p,st.game||'holdem');$(p+'Sb').value=st.sb;$(p+'Bb').value=st.bb;$(p+'Ante').value=st.ante??1;if($(p+'Start'))$(p+'Start').value=st.start}
 function readForm(p){const n=id=>Math.floor(+$(p+id).value);
   const st={game:formGame[p],sb:n('Sb'),bb:n('Bb'),ante:n('Ante')};if($(p+'Start'))st.start=n('Start');
-  if(!(st.bb>=1)||(st.game==='holdem'&&!(st.sb>=1&&st.sb<=st.bb))||(st.game!=='holdem'&&!(st.ante>=0))){toast('בדוק את המספרים: הבליינד הקטן לא יכול להיות גדול מהגדול');return null}
+  if(!(st.bb>=1)||(BLIND_GAMES.includes(st.game)&&!(st.sb>=1&&st.sb<=st.bb))||(!BLIND_GAMES.includes(st.game)&&!(st.ante>=0))){toast('בדוק את המספרים: הבליינד הקטן לא יכול להיות גדול מהגדול');return null}
   if(st.start!==undefined&&!(st.start>=st.bb*2)){toast('הסכום ההתחלתי צריך להיות לפחות פי 2 מהבליינד הגדול');return null}
   return st}
 function dealInto(S){const deck=newDeck(),h=startHand(S,deck);return h?deck:null}
@@ -529,7 +588,8 @@ $('setBtn').onclick=()=>{fillForm('s',R.settings);$('pauseBtn').textContent=R.pa
 $('setClose').onclick=()=>$('setOv').classList.add('hide');
 $('setOv').onclick=e=>{if(e.target.id==='setOv')$('setOv').classList.add('hide')};
 $('setSave').onclick=async()=>{const st=readForm('s');if(!st)return;
-  try{await withTimeout(F.updateDoc(roomRef(),{settings:{...R.settings,...st}}));$('setOv').classList.add('hide');toast('נשמר. ייכנס לתוקף מהיד הבאה')}catch(e){toast('שמירה נכשלה: '+(e.code||e.message))}};
+  const wasDc=R.settings.mode==='dc';
+  try{await withTimeout(F.updateDoc(roomRef(),{settings:{...R.settings,...st,mode:'fixed'},pick:null}));$('setOv').classList.add('hide');toast(wasDc?'חזרנו למשחק קבוע. מהיד הבאה':'נשמר. ייכנס לתוקף מהיד הבאה')}catch(e){toast('שמירה נכשלה: '+(e.code||e.message))}};
 $('pauseBtn').onclick=async()=>{try{await withTimeout(F.updateDoc(roomRef(),{paused:!R.paused}));$('setOv').classList.add('hide')}catch(e){toast('לא נשמר')}};
 
 /* ---------- פעולות במשחק: כל אחד מעדכן בעצמו ---------- */
@@ -544,10 +604,38 @@ async function foldFor(target,seq){
   try{await txn(async t=>{const S=(await t.get(roomRef())).data(),ds=await t.get(deckRef()),dk=ds.exists()?ds.data():null;
       if(!S.hand||!dk||dk.no!==S.hand.no||S.hand.toAct!==target||(S.hand.seq||0)!==seq)return;
       applyAction(S,target,'fold',0,dk.deck);t.set(roomRef(),S)})}catch(e){toast('לא עבר: '+(e.code||e.message))}}
-async function dealNext(expectNo,manual){
+async function withDeck(fn){return txn(async t=>{const S=(await t.get(roomRef())).data(),ds=await t.get(deckRef()),dk=ds.exists()?ds.data():null;
+  if(!S.hand||!dk||dk.no!==S.hand.no)return false;const r=fn(S,dk.deck);if(r)t.set(roomRef(),S);return r})}
+const live=h=>h.order.filter(u=>!h.ps[u].folded);
+async function safe(p){try{await p}catch(e){console.error(e);toast('לא עבר: '+(e.code||e.message))}}
+let discSel=null;
+const discard=()=>{if(discSel==null||acting)return;const i=discSel;acting=true;render();
+  safe(withDeck((S,d)=>applyDiscard(S,uid,i,d))).finally(()=>{acting=false;discSel=null;render()})};
+const forceDiscard=()=>safe(withDeck((S,d)=>{const h=S.hand;if(!h.discard)return false;Object.keys(h.discard).forEach(u=>applyDiscard(S,u,h.k-1,d));return true}));
+function ritCheck(S,d){const h=S.hand;if(live(h).every(u=>h.rit.yes[u]))resolveAllin(S,d,true);return true}
+const ritPropose=()=>safe(withDeck((S,d)=>{const h=S.hand,p=h.ps[uid];if(h.phase!=='allin'||!h.rit||h.rit.prop||!h.rit.ok||!p||p.folded)return false;h.rit.prop=uid;h.rit.yes={[uid]:true};return ritCheck(S,d)}));
+const ritVote=yes=>safe(withDeck((S,d)=>{const h=S.hand;if(h.phase!=='allin'||!h.rit||!h.rit.prop)return false;if(!yes)return resolveAllin(S,d,false);h.rit.yes[uid]=true;return ritCheck(S,d)}));
+const ritOnce=()=>safe(withDeck((S,d)=>S.hand.phase==='allin'&&resolveAllin(S,d,false)));
+const ritAuto=(no,prop)=>withDeck((S,d)=>{const h=S.hand;if(h.no!==no||h.phase!=='allin'||!!(h.rit&&h.rit.prop)!==prop)return false;return resolveAllin(S,d,false)}).catch(()=>{});
+const dcPropose=()=>safe(txn(async t=>{const S=(await t.get(roomRef())).data();if(S.settings.mode==='dc'||S.dcVote)return;
+  const v={by:uid,yes:{[uid]:true}};if(S.seats.every(s=>v.yes[s.uid]))t.update(roomRef(),{settings:{...S.settings,mode:'dc'}});else t.update(roomRef(),{dcVote:v})}));
+const dcVote=yes=>safe(txn(async t=>{const S=(await t.get(roomRef())).data();if(!S.dcVote)return;
+  if(!yes){t.update(roomRef(),{dcVote:null});return}
+  S.dcVote.yes[uid]=true;if(S.seats.every(s=>S.dcVote.yes[s.uid])){t.update(roomRef(),{dcVote:null,settings:{...S.settings,mode:'dc'}})}else t.update(roomRef(),{dcVote:S.dcVote})}));
+async function pickGame(game,ante){
+  try{const r=await txn(async t=>{const S=(await t.get(roomRef())).data();
+      if(!S.pick||S.pick.dealer!==uid||S.pick.game||(S.hand&&S.hand.phase!=='showdown'))return 'skip';
+      S.pick.game=game;S.settings.game=game;if(ante!=null&&!BLIND_GAMES.includes(game))S.settings.ante=ante;
+      const deck=dealInto(S);if(!deck){t.update(roomRef(),{pick:S.pick,settings:S.settings});return 'few'}
+      t.set(deckRef(),{no:S.hand.no,deck});t.set(roomRef(),S);return 'ok'});
+    if(r==='few'){fewChips=true;render()}}catch(e){toast('לא הצלחתי לחלק: '+(e.code||e.message))}}
+async function dealNext(expectNo,manual,force){
   try{const r=await txn(async t=>{const S=(await t.get(roomRef())).data();
       if(S.status!=='playing'||(S.paused&&!manual))return 'skip';
       if(S.hand&&(S.hand.no!==expectNo||S.hand.phase!=='showdown'))return 'skip';
+      if(S.settings.mode==='dc'){const nd=nextDealer(S);if(!nd)return 'few';const want=(S.handNo||0)+1;
+        if(!S.pick||S.pick.no!==want){S.pick={no:want,dealer:nd,game:null};t.update(roomRef(),{pick:S.pick});return 'pick'}
+        if(!S.pick.game&&!force)return 'skip'}
       const deck=dealInto(S);if(!deck)return 'few';
       t.set(deckRef(),{no:S.hand.no,deck});t.set(roomRef(),S);return 'ok'});
     if(r==='few'){fewChips=true;render()}}
@@ -576,14 +664,15 @@ function renderLobby(){const isHost=R.host===uid;
   $('lobbyList').innerHTML=R.seats.map((s,i)=>`<li><span class="av" style="--c:${COLS[i%9]}">${esc(s.name[0]||'?')}</span><span>${esc(s.name)}</span>${s.uid===R.host?'<span class="tag">פתח את החדר</span>':s.uid===uid?'<span class="tag">אתה</span>':''}</li>`).join('');
   $('hostBox').classList.toggle('hide',!isHost);$('waitTxt').classList.toggle('hide',isHost)}
 function seatPos(i,mi,n){const wide=innerWidth>=620,a=(90+(i-mi)*360/n)*Math.PI/180;return{x:50-(wide?47:44)*Math.cos(a),y:50+(wide?44:45)*Math.sin(a)}}
-function cardsOf(h,u){if(!h||!DK||DK.no!==h.no||!h.ps[u])return null;const i=h.order.indexOf(u),k=h.k||2;return DK.deck.slice(k*i,k*i+k)}
+function rawCards(h,u){if(!h||!DK||DK.no!==h.no||!h.ps[u])return null;const i=h.order.indexOf(u),k=h.k||2;return DK.deck.slice(k*i,k*i+k)}
+function cardsOf(h,u){const c=rawCards(h,u),d=h&&h.disc&&h.disc[u];if(c&&d!=null&&d>=0)c.splice(d,1);return c}
 const myCards=h=>cardsOf(h,uid);
 function renderGame(){
   const h=R.hand,isHost=R.host===uid,me=R.seats.find(s=>s.uid===uid),now=Date.now();
   $('gCode').textContent=R.code;$('setBtn').classList.toggle('hide',!isHost);
   const st=R.settings,game=h?h.game||'holdem':st.game;
-  const stake=game==='holdem'?`בליינדים ${st.sb}/${st.bb}`:`אנטה ${st.ante}`;
-  $('gBadge').innerHTML=`${esc(GAMES[game])} · <small>${esc(stake)}</small>`+(h&&st.game!==game?` · הבא: ${esc(GAMES[st.game])}`:'');
+  const stake=BLIND_GAMES.includes(game)?`בליינדים ${st.sb}/${st.bb}`:`אנטה ${h&&h.ante!=null?h.ante:st.ante}`,dc=st.mode==='dc';
+  $('gBadge').innerHTML=(dc?'🎲 דילר צ׳ויס · ':'')+`${esc(GAMES[game])} · <small>${esc(stake)}</small>`+(h&&!dc&&st.game!==game?` · הבא: ${esc(GAMES[st.game])}`:'');
   const n=R.seats.length,mi=Math.max(0,R.seats.findIndex(s=>s.uid===uid));
   const res=h&&h.results,winU=res?res.wins.map(w=>w.uid):[],k=h?h.k||2:2;
   // חלוקה חדשה: קלפים עפים מהמרכז
@@ -595,12 +684,12 @@ function renderGame(){
   const arrive=u=>dealStart+((k-1)*order.length+order.indexOf(u))*STEP+FLY;
   let html='';
   R.seats.forEach((s,i)=>{
-    const {x,y}=seatPos(i,mi,n),p=h&&h.ps[s.uid],turn=h&&h.toAct===s.uid&&!res,shown=res&&(res.shown[s.uid]||(h.reveal&&h.reveal[s.uid]&&cardsOf(h,s.uid)));
+    const {x,y}=seatPos(i,mi,n),p=h&&h.ps[s.uid],turn=h&&h.toAct===s.uid&&!res,shown=res?(res.shown[s.uid]||(h.reveal&&h.reveal[s.uid]&&cardsOf(h,s.uid))):(h&&h.phase==='allin'&&p&&!p.folded?cardsOf(h,s.uid):null);
     let mini='';
     if(shown)mini=shown.map((c,j)=>{const a=an(`s${h.no}${s.uid}${j}`,j*110,600);return cardH(c,(winU.includes(s.uid)?'win ':'')+a.c+' flip',a.s)}).join('');
-    else if(p&&!p.folded&&s.uid!==uid&&!res){const a=anAbs(`d${h.no}${s.uid}`,arrive(s.uid),300);mini=Array.from({length:k},()=>cardH(null,a.c+' fade',a.s)).join('')}
+    else if(p&&!p.folded&&s.uid!==uid&&!res){const a=anAbs(`d${h.no}${s.uid}`,arrive(s.uid),300);mini=Array.from({length:h.disc&&h.disc[s.uid]!=null?k-1:k},()=>cardH(null,a.c+' fade',a.s)).join('')}
     const win=res&&res.wins.find(w=>w.uid===s.uid);
-    const stt=!p?(s.chips===0?'נגמרו הז׳יטונים':'ייכנס ביד הבאה'):p.folded?'קיפל':p.allin?'אול־אין':(win&&win.hand?esc(win.hand):shown&&h.board.length>=3?esc(handName(bestFor(game,shown,h.board))):'');
+    const stt=!p?(s.chips===0?'נגמרו הז׳יטונים':'ייכנס ביד הבאה'):p.folded?'קיפל':h.discard&&h.discard[s.uid]?'בוחר קלף לזריקה…':p.allin?'אול־אין':(win&&win.hand?esc(win.hand):shown&&h.board.length>=3?esc(handName(bestFor(game,shown,h.board))):'');
     const by=y>55,wa=win?an(`w${h.no}${s.uid}`,0,2400):null;
     html+=`<div class="seat ${turn?'turn':''} ${p&&p.folded?'fold':''} ${win?'won':''}" data-u="${esc(s.uid)}" style="right:${x}%;top:${y}%">
       <div class="sheepb">${SHEEP}</div>
@@ -620,22 +709,30 @@ function renderGame(){
   if(h)lastGame=game;
   // הלוח
   const board=h?h.board:[];
-  $('board').innerHTML=board.map((c,i)=>{const a=an(`b${h.no}-${i}`,(i<3?i:0)*170,650);return cardH(c,a.c+' flip',a.s)}).join('')+'<div class="slot"></div>'.repeat(5-board.length);
+  const nb=h?board.findIndex((c,i)=>!seen.has(`b${h.no}-${i}`)):-1;
+  $('board').innerHTML=board.map((c,i)=>{const a=an(`b${h.no}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+' flip',a.s)}).join('')+'<div class="slot"></div>'.repeat(5-board.length);
+  const b2=h&&h.board2;$('board2').classList.toggle('hide',!b2);$('blab').classList.toggle('hide',!b2);
+  if(b2){let base=0;while(base<5&&b2[base]===board[base])base++;
+    $('board2').innerHTML=b2.map((c,i)=>{if(i<base)return cardH(c,'dim');const a=an(`c${h.no}-${i}`,900+(i-base)*170,650);return cardH(c,a.c+' flip',a.s)}).join('')}
   const pot=h?h.pot+h.order.reduce((t,u)=>t+h.ps[u].bet,0):0;
   $('pot').innerHTML=`<i class="chip"></i>קופה ₪${pot}`;$('pot').classList.toggle('hide',!pot);
   $('last').textContent=h&&h.last&&!res?nameOf(h.last.uid)+': '+h.last.text:'';
-  if(res){$('res').classList.remove('hide');$('res').innerHTML=res.wins.map(w=>`<div><b>${esc(nameOf(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join('')}
+  if(res){$('res').classList.remove('hide');$('res').innerHTML=res.byBoard?res.byBoard.map((ws,bi)=>`<div><small>לוח ${bi+1}:</small> `+ws.map(w=>`<b>${esc(nameOf(w.uid))}</b> ₪${w.amount}${w.hand?' ('+esc(w.hand)+')':''}`).join(', ')+'</div>').join(''):res.wins.map(w=>`<div><b>${esc(nameOf(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join('')}
   else $('res').classList.add('hide');
   // היד שלי
-  const mine=myCards(h);let info='';
-  if(mine&&board.length>=3)info=`<div class="info">יש לך<b>${esc(handName(bestFor(game,mine,board)))}</b></div>`;
+  const picking=h&&h.discard&&h.discard[uid];if(!picking)discSel=null;
+  const mine=picking?rawCards(h,uid):myCards(h);let info='';
+  if(mine&&board.length>=3&&!picking)info=`<div class="info">יש לך<b>${esc(handName(bestFor(game,mine,board)))}</b></div>`;
   $('mine').className='mine k'+k;
-  $('mine').innerHTML=mine?`<div class="cards">${mine.map((c,j)=>{const a=anAbs(`m${h.no}-${j}`,arrive(uid)+150+j*120,650);return cardH(c,a.c+' flip'+(h.ps[uid].folded?' dim':''),a.s)}).join('')}</div>`+info:'';
+  $('mine').innerHTML=mine?`<div class="cards">${mine.map((c,j)=>{const a=anAbs(`m${h.no}-${j}`,arrive(uid)+150+j*120,650);return cardH(c,a.c+' flip'+(h.ps[uid].folded?' dim':'')+(picking?' pick'+(discSel===j?' sel':''):''),a.s+` data-j="${j}"`)}).join('')}</div>`+info:'';
   // כפתורים
   const my=h&&h.ps[uid],myTurn=h&&h.toAct===uid&&!res;
   $('acts').classList.toggle('hide',!myTurn);
   let status='';
   if(!h)status='מחכים לחלוקה…';
+  else if(res&&R.pick&&!R.pick.game&&R.pick.no===h.no+1)status='';
+  else if(h.discard)status=h.discard[uid]?'':'מחכים שכולם יזרקו קלף…';
+  else if(h.phase==='allin')status='';
   else if(res){if(R.paused)status='הפסקה. מי שפתח את החדר ימשיך כשתרצו';else if(fewChips)status='צריך לפחות שני שחקנים עם ז׳יטונים';else status='יד הבאה עוד <b id="cd"></b>'}
   else if(!my)status='תצטרף ביד הבאה';
   else if(my.folded)status='קיפלת. מחכים לסוף היד';
@@ -648,10 +745,14 @@ function renderGame(){
   if(me&&me.chips===0&&(!my||res))hb+=`<button id="rebuyBtn" class="ghost">קנייה חוזרת (₪${st.start})</button>`;
   if(res&&my&&!res.shown[uid]&&!(h.reveal&&h.reveal[uid]))hb+='<button id="showBtn" class="ghost">🃏 הראה את הקלפים שלי</button>';
   if(res&&winU.includes(uid)&&!h.taunt)hb+='<button id="tauntBtn">🐑 בלפתי אותך יא כבשששש!</button>';
-  hb+='<button id="ffBtn" class="ghost hide"></button>';
+  if(st.mode!=='dc'&&!R.dcVote&&me&&!myTurn)hb+='<button id="dcBtn" class="ghost">🎲 להציע דילר צ׳ויס</button>';
+  hb+='<button id="ffBtn" class="ghost hide"></button><button id="fdBtn" class="ghost hide">מישהו לא זורק? לזרוק בשבילו</button>';
   $('hostBar').innerHTML=hb;
   if($('nextBtn'))$('nextBtn').onclick=()=>dealNext(h.no,true);
   if($('rebuyBtn'))$('rebuyBtn').onclick=rebuy;
+  if($('dcBtn'))$('dcBtn').onclick=dcPropose;
+  $('fdBtn').onclick=forceDiscard;
+  renderVote(h,me);
   if($('showBtn'))$('showBtn').onclick=()=>endHandAct(h.no,S=>{S.hand.reveal={...(S.hand.reveal||{}),[uid]:true}});
   if($('tauntBtn'))$('tauntBtn').onclick=()=>endHandAct(h.no,S=>{if(!S.hand.taunt&&S.hand.results.wins.some(w=>w.uid===uid))S.hand.taunt=uid});
   // צעקת הבלוף: בגדול על המסך עד היד הבאה
@@ -662,6 +763,30 @@ function renderGame(){
   if(res&&!R.paused&&me&&autoFor!==h.no){autoFor=h.no;fewChips=false;autoAt=now+NEXT_MS;setTimeout(()=>dealNext(h.no,false),NEXT_MS+Math.random()*700)}
   tick();
 }
+function renderVote(h,me){const v=$('vote');let html='';
+  if(h&&h.discard&&h.discard[uid])html=`<div>בחר קלף אחד <b>לזרוק</b> (לחץ עליו)</div><button id="discBtn" ${discSel==null||acting?'disabled':''}>🗑 לזרוק את הקלף הזה</button>`;
+  else if(h&&h.phase==='allin'&&h.rit){const lv=live(h),inIt=lv.includes(uid),yes=Object.keys(h.rit.yes||{});
+    if(!h.rit.prop)html=`<div><b>אול־אין!</b> אין יותר הימורים.</div>`+(inIt?`<div class="row">${h.rit.ok?'<button id="ritProp">🔁 להציע לרוץ פעמיים</button>':''}<button id="ritOnce" class="ghost">▶ לפתוח קלפים</button></div>`:'')+'<div class="bl" id="ritCd"></div>';
+    else if(inIt&&!h.rit.yes[uid])html=`<div><b>${esc(nameOf(h.rit.prop))}</b> מציע לרוץ פעמיים. מסכים?</div><div class="row"><button id="ritYes">✔ מסכים</button><button id="ritNo" class="ghost">✖ לא, פעם אחת</button></div><div class="bl" id="ritCd"></div>`;
+    else html=`<div>מחכים שכולם יסכימו לרוץ פעמיים (${yes.length}/${lv.length})</div><div class="bl" id="ritCd"></div>`}
+  else if(R.pick&&!R.pick.game&&(!h||h.results)&&R.pick.no===(R.handNo||0)+1){
+    if(R.pick.dealer===uid){html='<div><b>אתה הדילר!</b> תבחר מה משחקים</div><button id="pickOpen">🎲 לבחור משחק</button>';if(pickAuto!==R.pick.no){pickAuto=R.pick.no;openPick()}}
+    else html=`<div><b>${esc(nameOf(R.pick.dealer))}</b> הדילר, ובוחר את המשחק הבא…</div><button id="pickSkip" class="ghost hide"></button>`}
+  else if(R.dcVote&&me){const yes=R.seats.filter(s=>R.dcVote.yes[s.uid]).length;
+    html=R.dcVote.yes[uid]?`<div>מחכים שכולם יסכימו לדילר צ׳ויס (${yes}/${R.seats.length})</div><button id="dcNo" class="ghost">ביטול ההצעה</button>`
+      :`<div><b>${esc(nameOf(R.dcVote.by))}</b> מציע <b>דילר צ׳ויס</b>: בכל יד הדילר בוחר את המשחק. מסכים?</div><div class="row"><button id="dcYes">✔ מסכים</button><button id="dcNo" class="ghost">✖ לא</button></div>`}
+  v.innerHTML=html;v.classList.toggle('hide',!html);
+  const on=(id,f)=>{if($(id))$(id).onclick=f};
+  on('discBtn',discard);on('ritProp',ritPropose);on('ritOnce',ritOnce);on('ritYes',()=>ritVote(true));on('ritNo',()=>ritVote(false));
+  on('pickOpen',openPick);on('dcYes',()=>dcVote(true));on('dcNo',()=>dcVote(false))}
+$('mine').onclick=e=>{const c=e.target.closest('.card.pick');if(!c)return;discSel=+c.dataset.j;render()};
+let pickAuto=null,pickG='holdem';
+function setPick(g){pickG=g;$('pickGames').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));$('pickHint').textContent=HINT[g];$('pickAnteBox').classList.toggle('hide',BLIND_GAMES.includes(g))}
+$('pickGames').innerHTML=Object.entries(GAMES).map(([g,n])=>`<button type="button" data-g="${g}">${n}</button>`).join('');
+$('pickGames').querySelectorAll('button').forEach(b=>b.onclick=()=>setPick(b.dataset.g));
+function openPick(){setPick(R.settings.game||'holdem');$('pickAnte').value=R.settings.ante??1;$('pickOv').classList.remove('hide')}
+$('pickClose').onclick=()=>$('pickOv').classList.add('hide');
+$('pickGo').onclick=()=>{const a=Math.floor(+$('pickAnte').value);if(!BLIND_GAMES.includes(pickG)&&!(a>=0)){toast('אנטה לא תקין');return}$('pickOv').classList.add('hide');pickGame(pickG,a)};
 function flyDeal(order,k,mi,n,start){
   const tb=$('table'),W=tb.clientWidth,H=tb.clientHeight,cx=W/2,cy=H*.4,now=Date.now();
   for(let r=0;r<k;r++)order.forEach((u,j)=>{
@@ -689,9 +814,16 @@ function renderActs(h,my,me){
   $('quick').querySelectorAll('button').forEach(b=>b.onclick=()=>{r.value=b.dataset.v;lbl()});
   $('aRaise').onclick=()=>act('raise',+r.value)}
 /* טיימר תור, כבש, ספירה ליד הבאה */
-let sheepT;
+let sheepT;const tmr={};
 function tick(){if(!R||R.status!=='playing')return;const h=R.hand,now=Date.now();
   if(h&&h.results&&$('cd'))$('cd').textContent=Math.max(0,Math.ceil((autoAt-now)/1000))+' שנ׳';
+  const T=k=>{if(!tmr[k])tmr[k]=now;return now-tmr[k]};
+  if(h&&h.phase==='allin'&&h.rit){const kk='ai'+h.no+(h.rit.prop?'p':''),left=(h.rit.prop?25000:12000)-T(kk);
+    if($('ritCd'))$('ritCd').textContent='נפתח אוטומטית בעוד '+Math.max(0,Math.ceil(left/1000))+' שנ׳';
+    if(left<=0&&!tmr[kk+'r']&&R.seats.some(s=>s.uid===uid)){tmr[kk+'r']=1;setTimeout(()=>ritAuto(h.no,!!h.rit.prop),Math.random()*900)}}
+  if($('fdBtn'))$('fdBtn').classList.toggle('hide',!(h&&h.discard&&!h.discard[uid]&&T('dd'+h.no)>45000));
+  if(R.pick&&!R.pick.game&&$('pickSkip')){const b=$('pickSkip'),can=T('pk'+R.pick.no)>30000;b.classList.toggle('hide',!can);
+    if(can){b.textContent=nameOf(R.pick.dealer)+' לא בוחר? ממשיכים ב'+GAMES[R.settings.game];b.onclick=()=>dealNext(R.hand?R.hand.no:0,true,true)}}
   if(!h||h.results||!h.toAct){turnKey='';return}
   const key=h.no+'|'+(h.seq||0)+'|'+h.toAct+'|'+h.phase;
   if(key!==turnKey){turnKey=key;turnStart=now}
