@@ -96,7 +96,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 </style>
 <section id="closed" class="closed hide">
   <h1>החדר נסגר 👋</h1>
-  <p class="sub">תודה על המשחק! ככה זה נגמר:</p>
+  <p class="sub" id="closedSub">תודה על המשחק! ככה זה נגמר:</p>
   <div id="closedBody"></div>
   <a href="./" style="display:block;margin-top:22px"><button style="width:100%">לפתוח חדר חדש</button></a>
 </section>
@@ -784,8 +784,11 @@ function an(key,delay,dur){const now=Date.now();if(!seen.has(key))seen.set(key,n
 function anAbs(key,start,dur){const now=Date.now();if(!seen.has(key))seen.set(key,start);start=seen.get(key);
   return now<start+dur?{c:'anim',s:`style="animation-delay:${start-now}ms"`}:{c:'',s:''}}
 const nameOf=u=>((R&&R.seats.find(s=>s.uid===u))||{}).name||'שחקן';
+const ROOM_TTL=6*3600*1000;let autoClosing=false;
 function render(){if(!R)return;
-  if(R.status==='closed'){show('closed');$('closedBody').innerHTML=ledgerHTML();['setOv','ledOv','rbOv','pickOv','chat'].forEach(x=>$(x).classList.add('hide'));return}
+  if(R.status!=='closed'&&R.created&&Date.now()-R.created>ROOM_TTL&&!autoClosing){autoClosing=true;
+    F.updateDoc(roomRef(),{status:'closed',closedAt:Date.now(),autoClosed:true}).catch(()=>{autoClosing=false})}
+  if(R.status==='closed'){show('closed');$('closedSub').textContent=R.autoClosed?'עברו 6 שעות מאז שהחדר נפתח, אז הוא נסגר אוטומטית. ככה זה נגמר:':'תודה על המשחק! ככה זה נגמר:';$('closedBody').innerHTML=ledgerHTML();['setOv','ledOv','rbOv','pickOv','chat'].forEach(x=>$(x).classList.add('hide'));return}
   if(R.status==='lobby'){show('lobby');renderLobby();return}
   show('game');renderGame()}
 function renderLobby(){const isHost=R.host===uid;
@@ -950,8 +953,8 @@ function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
       html=h.dealer===uid?`<div><b>אתה הבנק! 🏦</b> מה ההימור המקסימלי ביד הזו?</div><div class="row"><input id="bjMaxIn" type="number" inputmode="numeric" min="1" value="${bjMaxVal??defMax}"><button id="bjMaxBtn" style="flex:0 0 auto">קבע</button></div>`
         :`<div><b>${esc(nameOf(h.dealer))}</b> הבנק, וקובע הימור מקסימלי…</div><button id="bjMaxSkip" class="ghost hide"></button>`}
     else if(h.phase==='bjbet'&&h.bj.pending[uid]){key='bb'+h.no;const mx=Math.min(h.bj.max,me?me.chips:0),val=Math.min(mx,Math.max(1,bjBetVal??Math.ceil(h.bj.max/2)));bjBetVal=val;
-      html=`<div>הימור מקסימלי <b>₪${h.bj.max}</b>. כמה אתה שם?</div><input type="range" id="bjRange" min="1" max="${mx}" value="${val}" aria-label="סכום ההימור"><button id="bjBetBtn">להמר ₪${val}</button>`}
-    else if(h.phase==='bjbet'){key='bw'+h.no+Object.keys(h.bj.pending).length;html=`<div>${h.dealer===uid?'<b>אתה הבנק 🏦</b> וכולם משחקים נגדך. ':''}מחכים להימורים… (עוד ${Object.keys(h.bj.pending).length})</div><button id="bjBetSkip" class="ghost hide">להמר ₪1 בשביל מי שלא הימר</button>`}
+      html=`<div>הימור מקסימלי <b>₪${h.bj.max}</b>. כמה אתה שם?</div><input type="range" id="bjRange" min="1" max="${mx}" value="${val}" aria-label="סכום ההימור"><div class="row"><button id="bjBetBtn">להמר ₪${val}</button><button id="bjSit" class="ghost">לא משחק ביד הזו</button></div>`}
+    else if(h.phase==='bjbet'){key='bw'+h.no+Object.keys(h.bj.pending).length;html=`<div>${h.dealer===uid?'<b>אתה הבנק 🏦</b> ומי שרוצה משחק נגדך. ':''}מחכים להימורים… (עוד ${Object.keys(h.bj.pending).length})</div><button id="bjBetSkip" class="ghost hide">להמשיך בלי מי שלא ענה</button>`}
     else if(h.phase==='bjplay'&&h.toAct===uid){const hd=h.bj.hands[uid],vv=bjVal(hd.c);key='bp'+h.no+(h.seq||0);
       html=`<div>יש לך <b>${vv.t}</b>${vv.soft?' (רך)':''} · הבנק מראה <b>${bjVal([h.bj.dealer[0]]).t}</b></div><div class="row"><button id="bjHit">➕ קלף</button><button id="bjStand" class="ghost">✋ מספיק</button>${bjCanDouble(R,uid)?'<button id="bjDbl" class="ghost">×2 דאבל</button>':''}</div>`}}
   else if(h&&h.discard&&h.discard[uid]){key='d'+discSel+acting;html=`<div>בחר קלף אחד <b>לזרוק</b> (לחץ עליו)</div><button id="discBtn" ${discSel==null||acting?'disabled':''}>🗑 לזרוק את הקלף הזה</button>`}
@@ -976,7 +979,8 @@ function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
     safe(withDeck((S,d)=>{const ok=bjSetMax(S,uid,m,d);if(ok)S.settings.bjMax=m;return ok}))});
   if($('bjRange'))$('bjRange').oninput=e=>{bjBetVal=+e.target.value;$('bjBetBtn').textContent='להמר ₪'+bjBetVal};
   on('bjBetBtn',()=>{const a=+$('bjRange').value;bjBetVal=null;safe(withDeck((S,d)=>bjBet(S,uid,a,d)))});
-  on('bjBetSkip',()=>safe(withDeck((S,d)=>{const h=S.hand;if(h.phase!=='bjbet')return false;Object.keys(h.bj.pending).forEach(u=>bjBet(S,u,1,d));return true})));
+  on('bjBetSkip',()=>safe(withDeck((S,d)=>{const h=S.hand;if(h.phase!=='bjbet')return false;Object.keys(h.bj.pending).forEach(u=>bjBet(S,u,0,d));return true})));
+  on('bjSit',()=>safe(withDeck((S,d)=>bjBet(S,uid,0,d))));
   on('joinYes',()=>safe(withDeck((S,d)=>applyJoin(S,uid,true,d))));on('joinNo',()=>safe(withDeck((S,d)=>applyJoin(S,uid,false,d))));
   on('joinSkip',()=>safe(withDeck((S,d)=>{const h=S.hand;if(h.phase!=='join')return false;Object.keys(h.join.pending).forEach(u=>applyJoin(S,u,false,d));return true})));
   on('bjHit',()=>safe(withDeck((S,d)=>bjAct(S,uid,'hit',d))));on('bjStand',()=>safe(withDeck((S,d)=>bjAct(S,uid,'stand',d))));on('bjDbl',()=>safe(withDeck((S,d)=>bjAct(S,uid,'double',d))))}
@@ -1046,6 +1050,7 @@ function tick(){if(!R||R.status!=='playing')return;const h=R.hand,now=Date.now()
   if(ff){const can=age>45000&&h.toAct!==uid&&R.seats.some(s=>s.uid===uid);ff.classList.toggle('hide',!can);
     if(can){ff.textContent=nameOf(h.toAct)+(h.game==='blackjack'?' לא עונה? מספיק בשבילו':' לא עונה? קפל בשמו');ff.onclick=()=>foldFor(h.toAct,h.seq||0)}}}
 setInterval(tick,400);
+setInterval(()=>{if(R)render()},60000);
 
 /* ---------- צ'אט ---------- */
 let msgs=[],unread=0,chatOpen=false,bubT;
@@ -1102,7 +1107,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-10.8';
+const APP_V='2026-12-10.9';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 $('fsBtn').onclick=async()=>{const d=document,el=d.documentElement;
