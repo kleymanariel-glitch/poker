@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>פוקר עם החברים</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ערב פוקר בבית, חם וכיפי. IDEA: שולחן לבד ירוק. PICTURE: השולחן עצמו.
+   COLOUR: לבד ירוק עמוק, עץ כהה, זהב ז'יטונים, קלפים לבנים. TYPE: Rubik. */
+:root{--bg:#0b231a;--felt:#13633f;--felt2:#0d4a2f;--rail:#3a2416;--gold:#f0bd4f;--ink:#f3f1ea;--mute:#a9c3b5;--red:#d7263d;--card:#fffdf7;--panel:#10301f}
+*{box-sizing:border-box;min-width:0}
+html{height:100%;background:var(--bg)}body{margin:0;min-height:100%;background-repeat:no-repeat}
+body{background:radial-gradient(120% 80% at 50% 0%,#14402c,var(--bg));color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:46px;padding:0 18px;font-weight:700;color:#1b1206;background:var(--gold)}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid #ffffff40}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input{width:100%;min-height:48px;border-radius:12px;border:1.5px solid #ffffff30;background:#0006;color:var(--ink);padding:0 14px;font-size:17px}
+.hide{display:none!important}
+.wrap{max-width:520px;margin:0 auto;padding:24px 18px 40px}
+h1{font-size:38px;line-height:1.05;margin:8px 0 6px;font-weight:800}
+.sub{color:var(--mute);margin:0 0 22px}
+label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.toast{position:fixed;inset-inline:16px;bottom:20px;max-width:480px;margin:auto;background:#000d;padding:12px 16px;border-radius:12px;text-align:center;z-index:50}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{display:flex;justify-content:center;gap:6px;margin:10px 0 18px}
+.hero .card{width:64px;height:90px;font-size:26px}
+.hero .card:nth-child(1){transform:rotate(-12deg) translateY(8px)}.hero .card:nth-child(3){transform:rotate(12deg) translateY(8px)}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);margin:22px 0 4px;font-size:14px}.or::before,.or::after{content:"";flex:1;height:1px;background:#ffffff25}
+.setup ol{padding-inline-start:20px}.setup li{margin:8px 0}
+.setup code{background:#0007;padding:1px 6px;border-radius:6px;direction:ltr;display:inline-block}
+</style>
+<section id="setup" class="wrap setup hide">
+  <h1>כמעט מוכן</h1>
+  <p class="sub">המשחק עוד לא מחובר ל-Firebase.</p>
+  <ol>
+    <li>פתח את הקובץ <code>index.html</code> לעריכה.</li>
+    <li>בראש הסקריפט יש <code>firebaseConfig</code>: הדבק שם את ההגדרות מ-Firebase (Project settings ← Your apps ← Config).</li>
+    <li>שמור והעלה שוב.</li>
+  </ol>
+</section>
+
+<section id="home" class="wrap hide">
+  <div class="hero" aria-hidden="true" id="heroCards"></div>
+  <h1>פוקר עם החברים</h1>
+  <p class="sub">טקסס הולדם לכיף, בלי כסף אמיתי ובלי הרשמה.</p>
+  <label for="nameIn">איך קוראים לך?</label>
+  <input id="nameIn" maxlength="16" placeholder="השם שיופיע ליד השולחן" autocomplete="nickname">
+  <div id="joinBox" class="hide">
+    <label>מצטרף לחדר <b id="joinCodeTxt"></b></label>
+    <button id="joinBtn" style="width:100%">כנס לשולחן</button>
+  </div>
+  <div id="createBox">
+    <button id="createBtn" style="width:100%;margin-top:18px">צור חדר חדש</button>
+    <div class="or">או הצטרף עם קוד</div>
+    <div class="row"><input id="codeIn" maxlength="6" placeholder="קוד חדר" style="text-transform:uppercase;direction:ltr;text-align:center"><button id="codeBtn" class="ghost" style="flex:0 0 auto">הצטרף</button></div>
+  </div>
+</section>
+
+<style>
+.code{font-size:44px;font-weight:800;letter-spacing:.18em;direction:ltr;text-align:center;background:#0005;border:2px dashed #ffffff35;border-radius:16px;padding:10px;margin:8px 0 14px}
+.plist{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:8px}
+.plist li{display:flex;align-items:center;gap:10px;background:#ffffff0d;border-radius:12px;padding:10px 12px}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#1b1206;flex:none}
+.tag{margin-inline-start:auto;font-size:13px;color:var(--gold)}
+.box{background:#ffffff0a;border:1px solid #ffffff18;border-radius:16px;padding:6px 16px 16px;margin-top:20px}
+.wa{background:#25d366;color:#05210f;display:flex;align-items:center;justify-content:center;text-decoration:none;border-radius:12px;min-height:46px;font-weight:700}
+</style>
+<section id="lobby" class="wrap hide">
+  <p class="sub" style="margin:0">קוד החדר</p>
+  <div class="code" id="lobbyCode"></div>
+  <div class="row">
+    <a id="waLink" class="wa" target="_blank" rel="noopener">שלח בווטסאפ</a>
+    <button id="copyBtn" class="ghost">העתק קישור</button>
+  </div>
+  <h2 style="font-size:20px;margin:26px 0 0">מי בשולחן <span id="pCount" style="color:var(--mute);font-weight:400"></span></h2>
+  <ul class="plist" id="lobbyList"></ul>
+  <div id="hostBox" class="box hide">
+    <label for="startIn">כמה ז'יטונים כל אחד מקבל (₪)</label>
+    <input id="startIn" type="number" inputmode="numeric" min="4" value="50">
+    <div class="row">
+      <div><label for="sbIn">בליינד קטן</label><input id="sbIn" type="number" inputmode="numeric" min="1" value="1"></div>
+      <div><label for="bbIn">בליינד גדול</label><input id="bbIn" type="number" inputmode="numeric" min="1" value="2"></div>
+    </div>
+    <button id="startBtn" style="width:100%;margin-top:16px">כולם פה, מתחילים</button>
+  </div>
+  <p id="waitTxt" class="sub hide" style="text-align:center;margin-top:24px">מחכים שמי שפתח את החדר יתחיל את המשחק…</p>
+</section>
+
+<style>
+#game{max-width:760px;margin:0 auto;padding:10px 10px 0;display:flex;flex-direction:column;min-height:100%}
+.top{display:flex;align-items:center;gap:8px;padding:4px 4px 10px}
+.top b{letter-spacing:.12em;direction:ltr}
+.top .sp{flex:1}
+.top button{min-height:38px;padding:0 12px;font-size:14px}
+.table{position:relative;aspect-ratio:3/3.6;max-height:60vh;margin:48px auto 34px;width:100%;border-radius:46%/40%;background:radial-gradient(ellipse at 50% 40%,var(--felt),var(--felt2) 75%);border:14px solid var(--rail);box-shadow:inset 0 0 40px #0008,0 12px 30px #0009,0 0 0 2px #6b4428}
+@media(min-width:620px){.table{aspect-ratio:16/10;border-radius:48%/46%}}
+.center{position:absolute;z-index:2;inset:39% 12% auto;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.board{display:flex;gap:4px;justify-content:center;min-height:62px}
+@media(max-width:619px){.board .card,.slot{width:36px!important;height:52px!important;font-size:15px}}
+.slot{width:42px;height:60px;border-radius:7px;border:1.5px dashed #ffffff2a}
+.pot{background:#0006;border-radius:20px;padding:3px 14px;font-weight:700;color:var(--gold)}
+.last{font-size:14px;color:#e6f2eb;min-height:21px}
+.res{background:#000b;border:1px solid var(--gold);border-radius:14px;padding:8px 14px;font-size:15px;max-width:100%}
+.res b{color:var(--gold)}
+.seat{position:absolute;width:92px;transform:translate(50%,-50%);text-align:center;transition:opacity .2s}
+.seat .pl{background:#0d1f17e6;border:2px solid #ffffff22;border-radius:12px;padding:3px 4px;position:relative}
+.seat.turn .pl{border-color:var(--gold);box-shadow:0 0 0 3px #f0bd4f55,0 0 18px #f0bd4f88;animation:pulse 1.2s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 0 5px #f0bd4f22,0 0 26px #f0bd4fcc}}
+.seat.fold{opacity:.45}
+.seat .nm{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .ch{font-size:13px;color:var(--gold)}
+.seat .st{font-size:11px;color:var(--mute)}
+.seat .mini{display:flex;justify-content:center;gap:2px;height:40px;margin-bottom:-8px}
+.seat .mini .card{width:28px;height:40px;font-size:12px}
+.bet{position:absolute;inset-inline:0;margin:auto;width:max-content;background:var(--gold);color:#1b1206;font-weight:800;font-size:12px;border-radius:10px;padding:1px 8px}
+.dl{position:absolute;top:-8px;inset-inline-start:-8px;width:22px;height:22px;border-radius:50%;background:#fff;color:#111;font-size:12px;font-weight:800;display:grid;place-items:center;box-shadow:0 1px 3px #0008}
+.card{width:42px;height:60px;border-radius:7px;background:var(--card);color:#1a1a1a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:17px;line-height:1;box-shadow:0 2px 5px #0007;direction:ltr}
+.card.r{color:var(--red)}
+.card .su{font-size:1.15em}
+.card.back{background:repeating-linear-gradient(45deg,#b3233a 0 5px,#8c1a2c 5px 10px);border:2px solid #fff}
+.card.win{outline:3px solid var(--gold)}
+.me{padding:12px 4px 14px;display:flex;flex-direction:column;gap:10px}
+.mine{display:flex;align-items:center;justify-content:center;gap:10px;min-height:96px}
+.mine .card{width:62px;height:88px;font-size:24px}
+.mine .info{font-size:15px;color:var(--mute)}
+.mine .info b{display:block;color:var(--ink);font-size:17px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acts .full{grid-column:1/-1}
+.foldb{background:#5b1520;color:#fff}
+.raisebox{grid-column:1/-1;background:#0005;border-radius:14px;padding:10px;display:grid;gap:8px}
+.raisebox input[type=range]{min-height:30px;padding:0;accent-color:var(--gold);background:none;border:0}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.quick button{min-height:40px;padding:0 4px;font-size:13px;background:#ffffff1a;color:var(--ink)}
+.status{text-align:center;color:var(--mute);min-height:24px}
+.hostbar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+</style>
+<section id="game" class="hide">
+  <div class="top"><span>חדר</span><b id="gCode"></b><span class="sp"></span><button id="chatBtn" class="ghost">צ׳אט <span id="unread" class="badge hide"></span></button><button id="inviteBtn" class="ghost">הזמן חברים</button></div>
+  <div id="bubble" class="bubble hide"></div>
+  <div class="table" id="table">
+    <div class="center">
+      <div class="board" id="board"></div>
+      <div class="pot" id="pot"></div>
+      <div class="last" id="last"></div>
+      <div class="res hide" id="res"></div>
+    </div>
+  </div>
+  <div class="me">
+    <div class="mine" id="mine"></div>
+    <div class="status" id="status"></div>
+    <div class="acts hide" id="acts">
+      <button class="foldb" id="aFold">קיפול</button>
+      <button id="aCall"></button>
+      <div class="raisebox" id="raiseBox">
+        <div class="quick" id="quick"></div>
+        <input type="range" id="rRange">
+        <button id="aRaise"></button>
+      </div>
+    </div>
+    <div class="hostbar" id="hostBar"></div>
+  </div>
+</section>
+
+<style>
+.badge{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;padding:0 5px;margin-inline-start:4px}
+.bubble{position:fixed;top:64px;inset-inline:12px;max-width:420px;margin:auto;background:#fffdf7;color:#1a1a1a;border-radius:14px;padding:8px 12px;box-shadow:0 6px 20px #0009;z-index:30;font-size:15px;cursor:pointer}
+.bubble b{color:#13633f}
+.chat{position:fixed;inset:auto 0 0 0;max-width:560px;margin:auto;height:min(70vh,520px);background:var(--panel);border:1px solid #ffffff22;border-radius:18px 18px 0 0;display:flex;flex-direction:column;z-index:40;box-shadow:0 -10px 30px #000a;padding-bottom:env(safe-area-inset-bottom)}
+.chat header{display:flex;align-items:center;padding:8px 10px 8px 16px;border-bottom:1px solid #ffffff18;font-weight:700}
+.chat header button{margin-inline-start:auto;min-height:40px;width:40px;padding:0;font-size:20px}
+.msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.msg{max-width:80%;align-self:flex-start;background:#ffffff14;border-radius:14px;padding:6px 12px;overflow-wrap:anywhere}
+.msg.own{align-self:flex-end;background:var(--gold);color:#1b1206}
+.msg .who{font-size:12px;font-weight:700;opacity:.75}
+.empty{color:var(--mute);text-align:center;margin:auto}
+.chat form{display:flex;gap:8px;padding:10px;border-top:1px solid #ffffff18}
+.quickc{display:flex;gap:6px;padding:8px 10px 0;overflow-x:auto}
+.quickc button{flex:none;min-height:36px;padding:0 12px;font-size:14px;background:#ffffff1a;color:var(--ink)}
+</style>
+<div id="chat" class="chat hide" role="dialog" aria-label="צ׳אט השולחן">
+  <header>צ׳אט השולחן<button id="chatClose" class="ghost" aria-label="סגור">×</button></header>
+  <div class="msgs" id="msgs"></div>
+  <div class="quickc" id="quickc"></div>
+  <form id="chatForm"><input id="chatIn" maxlength="200" placeholder="כתוב הודעה…" autocomplete="off"><button style="flex:none">שלח</button></form>
+</div>
+
+<div id="toast" class="toast hide" role="status"></div>
+
+<script type="module">
+{
+/* ====== הדבק כאן את ההגדרות מ-Firebase ====== */
+const firebaseConfig = {
+  apiKey: "AIzaSyDB9zW7rx0-LRsPt447YteQo4ckyH7tjJk",
+  authDomain: "ariel-s-holdem.firebaseapp.com",
+  projectId: "ariel-s-holdem",
+  storageBucket: "ariel-s-holdem.firebasestorage.app",
+  messagingSenderId: "265630184011",
+  appId: "1:265630184011:web:867272a5cfb791098dd3ce"
+};
+/* ============================================= */
+
+//ENGINE-START
+const RK='23456789TJQKA';
+const rv=c=>RK.indexOf(c[0])+2;
+function newDeck(){const d=[];for(const s of 'shdc')for(const r of RK)d.push(r+s);const a=new Uint32Array(d.length);crypto.getRandomValues(a);for(let i=d.length-1;i>0;i--){const j=a[i]%(i+1);[d[i],d[j]]=[d[j],d[i]]}return d}
+function score5(cs){
+  const r=cs.map(rv).sort((a,b)=>b-a);
+  const fl=cs.every(c=>c[1]===cs[0][1]);
+  const cnt={};r.forEach(x=>cnt[x]=(cnt[x]||0)+1);
+  const g=Object.entries(cnt).map(([k,v])=>[v,+k]).sort((a,b)=>b[0]-a[0]||b[1]-a[1]);
+  const u=[...new Set(r)];let st=0;
+  if(u.length===5){if(u[0]-u[4]===4)st=u[0];else if(u.join()==='14,5,4,3,2')st=5}
+  if(st&&fl)return[8,st];
+  if(g[0][0]===4)return[7,g[0][1],g[1][1]];
+  if(g[0][0]===3&&g[1][0]===2)return[6,g[0][1],g[1][1]];
+  if(fl)return[5,...r];
+  if(st)return[4,st];
+  if(g[0][0]===3)return[3,...g.map(x=>x[1])];
+  if(g[0][0]===2&&g[1][0]===2)return[2,g[0][1],g[1][1],g[2][1]];
+  if(g[0][0]===2)return[1,...g.map(x=>x[1])];
+  return[0,...r];
+}
+function cmpS(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]||0)-(b[i]||0);if(d)return d}return 0}
+function best(cs){let b=null;const n=cs.length;
+  for(let a=0;a<n;a++)for(let c=a+1;c<n;c++)for(let d=c+1;d<n;d++)for(let e=d+1;e<n;e++)for(let f=e+1;f<n;f++){const s=score5([cs[a],cs[c],cs[d],cs[e],cs[f]]);if(!b||cmpS(s,b)>0)b=s}
+  return b}
+const HN=['קלף גבוה','זוג','שני זוגות','שלישייה','רצף','צבע','פול האוס','רביעייה','רצף בצבע'];
+const handName=s=>s[0]===8&&s[1]===14?'רויאל פלאש':HN[s[0]];
+const seatOf=(S,u)=>S.seats.find(s=>s.uid===u);
+const after=(o,u,k)=>o[(o.indexOf(u)+k)%o.length];
+function nextToAct(h,from){const o=h.order,n=o.length,i0=o.indexOf(from);
+  for(let k=1;k<=n;k++){const u=o[(i0+k)%n],p=h.ps[u];if(!p.folded&&!p.allin&&(!p.acted||p.bet<h.curBet))return u}
+  return null}
+function put(S,h,u,a){const s=seatOf(S,u),p=h.ps[u];a=Math.max(0,Math.min(a,s.chips));s.chips-=a;p.bet+=a;p.total+=a;if(s.chips===0)p.allin=true;return a}
+function collect(h){h.order.forEach(u=>{h.pot+=h.ps[u].bet;h.ps[u].bet=0})}
+function startHand(S,deck){
+  const ids=S.seats.filter(s=>s.chips>0).map(s=>s.uid);
+  if(ids.length<2)return null;
+  const all=S.seats.map(s=>s.uid),pd=S.hand&&S.hand.dealer;let dealer=null;
+  if(pd&&all.includes(pd)){const i0=all.indexOf(pd);for(let k=1;k<=all.length;k++){const u=all[(i0+k)%all.length];if(ids.includes(u)){dealer=u;break}}}
+  if(!dealer)dealer=ids[0];
+  const ps={};ids.forEach(u=>ps[u]={bet:0,total:0,folded:false,allin:false,acted:false});
+  S.handNo=(S.handNo||0)+1;
+  const h={no:S.handNo,dealer,order:ids,ps,board:[],pot:0,curBet:S.settings.bb,minRaise:S.settings.bb,phase:'preflop',toAct:null,last:null,results:null,dp:ids.length*2};
+  S.hand=h;
+  h.sb=ids.length===2?dealer:after(ids,dealer,1);h.bb=after(ids,h.sb,1);
+  put(S,h,h.sb,S.settings.sb);put(S,h,h.bb,S.settings.bb);
+  h.toAct=h.bb;advance(S,deck);return h}
+function advance(S,deck){const h=S.hand;
+  const live=h.order.filter(u=>!h.ps[u].folded);
+  if(live.length===1){collect(h);award(S,{[live[0]]:h.pot},{},{});return}
+  const nx=nextToAct(h,h.toAct);
+  if(nx){h.toAct=nx;return}
+  collect(h);
+  const actors=live.filter(u=>!h.ps[u].allin);
+  if(h.phase==='river'||actors.length<=1){while(h.board.length<5)h.board.push(deck[h.dp++]);showdown(S,deck);return}
+  if(h.phase==='preflop'){h.phase='flop';h.board.push(deck[h.dp++],deck[h.dp++],deck[h.dp++])}
+  else{h.phase=h.phase==='flop'?'turn':'river';h.board.push(deck[h.dp++])}
+  h.curBet=0;h.minRaise=S.settings.bb;h.order.forEach(u=>h.ps[u].acted=false);
+  h.toAct=nextToAct(h,h.dealer)}
+function holesOf(h,deck){const o={};h.order.forEach((u,i)=>o[u]=[deck[2*i],deck[2*i+1]]);return o}
+function showdown(S,deck){const h=S.hand;
+  const live=h.order.filter(u=>!h.ps[u].folded),holes=holesOf(h,deck),sc={},names={},shown={};
+  live.forEach(u=>{sc[u]=best(holes[u].concat(h.board));names[u]=handName(sc[u]);shown[u]=holes[u]});
+  const levels=[...new Set(live.map(u=>h.ps[u].total))].sort((a,b)=>a-b);
+  let prev=0;const pots=[];
+  for(const L of levels){let amt=0;h.order.forEach(u=>{amt+=Math.max(0,Math.min(h.ps[u].total,L)-prev)});pots.push({amt,el:live.filter(u=>h.ps[u].total>=L)});prev=L}
+  let rest=0;h.order.forEach(u=>{rest+=Math.max(0,h.ps[u].total-prev)});pots[pots.length-1].amt+=rest;
+  const pos=u=>(h.order.indexOf(u)-h.order.indexOf(h.dealer)+h.order.length)%h.order.length||h.order.length;
+  const wins={};
+  for(const p of pots){if(!p.amt)continue;let top=null;
+    p.el.forEach(u=>{if(!top||cmpS(sc[u],top)>0)top=sc[u]});
+    const w=p.el.filter(u=>cmpS(sc[u],top)===0).sort((a,b)=>pos(a)-pos(b));
+    const sh=Math.floor(p.amt/w.length);let rem=p.amt-sh*w.length;
+    w.forEach(u=>{wins[u]=(wins[u]||0)+sh+(rem>0?1:0);rem--})}
+  award(S,wins,shown,names)}
+function award(S,wins,shown,names){const h=S.hand;
+  Object.entries(wins).forEach(([u,a])=>{seatOf(S,u).chips+=a});
+  h.results={wins:Object.entries(wins).map(([uid,amount])=>({uid,amount,hand:names[uid]||null})),shown};
+  h.pot=0;h.phase='showdown';h.toAct=null}
+function applyAction(S,uid,type,amt,deck){const h=S.hand;
+  if(!h||h.phase==='showdown'||h.toAct!==uid)return false;
+  const p=h.ps[uid],s=seatOf(S,uid),toCall=h.curBet-p.bet;let text;
+  if(type==='fold'){p.folded=true;text='קיפל'}
+  else if(type==='check'){if(toCall>0)return false;text='צ׳ק'}
+  else if(type==='call'){if(toCall<=0)return false;const a=put(S,h,uid,toCall);text=p.allin?'אול־אין ₪'+p.bet:'השווה ₪'+a}
+  else if(type==='raise'){
+    const maxTo=p.bet+s.chips;let to=Math.min(Math.floor(+amt||0),maxTo);
+    if(to<=h.curBet){if(to===maxTo&&toCall>0){put(S,h,uid,toCall);text='אול־אין ₪'+p.bet}else return false}
+    else{
+      if(to<h.curBet+h.minRaise&&to<maxTo)return false;
+      const inc=to-h.curBet,was=h.curBet;put(S,h,uid,to-p.bet);
+      if(inc>=h.minRaise){h.minRaise=inc;h.order.forEach(u=>{if(u!==uid)h.ps[u].acted=false})}
+      h.curBet=to;text=p.allin?'אול־אין ₪'+to:(was===0?'הימר ₪'+to:'העלה ל־₪'+to)}
+  }else return false;
+  p.acted=true;h.last={uid,text};advance(S,deck);return true}
+
+
+const $=s=>document.getElementById(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SU={s:'♠',h:'♥',d:'♦',c:'♣'};
+const cardH=(c,x='')=>c?`<div class="card ${'hd'.includes(c[1])?'r':''} ${x}"><span>${c[0]==='T'?'10':c[0]}</span><span class="su">${SU[c[1]]}</span></div>`:'<div class="card back"></div>';
+const COLS=['#f0bd4f','#7fd6a8','#f28b82','#8ab4f8','#fdd663','#c58af9','#78d9ec','#fcad70','#e8eaed'];
+let toastT;function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),3200)}
+function show(id){['setup','home','lobby','game'].forEach(x=>$(x).classList.toggle('hide',x!==id))}
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+$('heroCards').innerHTML=['As','Kh','Qd'].map(c=>cardH(c)).join('');
+
+let F,A,D,uid=null,code=null,R=null,S=null,isHost=false,myHand=null,hostDeck=null,pending=false;
+const unsubs=[];const queue=[];let busy=false;
+
+async function init(){
+  if(firebaseConfig.apiKey.startsWith('PASTE')){show('setup');return}
+  const V='10.12.2',B=`https://www.gstatic.com/firebasejs/${V}/`;
+  const [app,auth,fs]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
+  F=fs;const fa=app.initializeApp(firebaseConfig);D=fs.getFirestore(fa);A=auth.getAuth(fa);
+  auth.onAuthStateChanged(A,u=>{if(u&&!uid){uid=u.uid;route()}});
+  try{await auth.signInAnonymously(A)}catch(e){show('home');toast('בעיה בחיבור ל-Firebase: '+e.code)}
+}
+function route(){
+  $('nameIn').value=store.get('pk_name')||'';
+  const q=new URLSearchParams(location.search).get('room');
+  show('home');
+  if(q){$('joinBox').classList.remove('hide');$('createBox').classList.add('hide');$('joinCodeTxt').textContent=q.toUpperCase()}
+}
+const roomRef=()=>F.doc(D,'rooms',code);
+const sub=(...p)=>F.doc(D,'rooms',code,...p);
+function myName(){const n=$('nameIn').value.trim().slice(0,16);if(!n){toast('קודם תבחר שם');$('nameIn').focus();return null}store.set('pk_name',n);return n}
+const genCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(5);crypto.getRandomValues(r);return[...r].map(x=>a[x%a.length]).join('')};
+
+$('createBtn').onclick=async()=>{const name=myName();if(!name||!uid)return;$('createBtn').disabled=true;
+  try{code=genCode();
+    const room={host:uid,code,status:'lobby',settings:{start:50,sb:1,bb:2},seats:[{uid,name,chips:0}],hand:null,handNo:0,created:Date.now()};
+    await F.setDoc(roomRef(),room);await F.setDoc(sub('players',uid),{name,t:Date.now()});enter()}
+  catch(e){toast('לא הצלחתי ליצור חדר: '+(e.code||e.message))}finally{$('createBtn').disabled=false}};
+async function join(c){const name=myName();if(!name||!uid)return;
+  code=c.trim().toUpperCase();if(!/^[A-Z0-9]{4,6}$/.test(code)){toast('קוד לא תקין');return}
+  try{const snap=await F.getDoc(roomRef());if(!snap.exists()){toast('לא מצאתי חדר עם הקוד הזה');return}
+    await F.setDoc(sub('players',uid),{name,t:Date.now()});enter()}
+  catch(e){toast('לא הצלחתי להיכנס: '+(e.code||e.message))}}
+$('joinBtn').onclick=()=>join(new URLSearchParams(location.search).get('room')||'');
+$('codeBtn').onclick=()=>join($('codeIn').value);
+
+const link=()=>location.origin+location.pathname+'?room='+code;
+function shareSetup(){const txt='בוא לשחק איתנו פוקר 🃏 (לכיף, בלי כסף)\n'+link();$('waLink').href='https://wa.me/?text='+encodeURIComponent(txt)}
+async function copyLink(){try{await navigator.clipboard.writeText(link());toast('הקישור הועתק')}catch(e){toast(link())}}
+$('copyBtn').onclick=copyLink;
+$('inviteBtn').onclick=()=>{window.open('https://wa.me/?text='+encodeURIComponent('בוא לשחק איתנו פוקר 🃏\n'+link()),'_blank')};
+
+function enter(){
+  history.replaceState(null,'','?room='+code);shareSetup();
+  unsubs.push(F.onSnapshot(roomRef(),s=>{if(!s.exists())return;R=s.data();
+    if(R.host===uid&&!isHost){isHost=true;S=structuredClone(R);hostInit()}
+    pending=false;render()},e=>toast('החיבור נותק: '+e.code)));
+  unsubs.push(F.onSnapshot(sub('hands',uid),s=>{myHand=s.exists()?s.data():null;render()},()=>{}));
+  let first=true;
+  unsubs.push(F.onSnapshot(F.query(F.collection(D,'rooms',code,'chat'),F.orderBy('t'),F.limitToLast(60)),snap=>{
+    msgs=snap.docs.map(d=>d.data());
+    if(!first&&!chatOpen)snap.docChanges().forEach(c=>{const m=c.doc.data();if(c.type==='added'&&m.uid!==uid){unread++;showBubble(m)}});
+    first=false;renderChat()},()=>{}));
+}
+
+/* ---------- צ'אט ---------- */
+let msgs=[],unread=0,chatOpen=false,bubT;
+const nameOf=m=>((R&&R.seats.find(s=>s.uid===m.uid))||m).name||'שחקן';
+function renderChat(){
+  $('unread').textContent=unread;$('unread').classList.toggle('hide',!unread);
+  if(!chatOpen)return;
+  const box=$('msgs');
+  box.innerHTML=msgs.length?msgs.map(m=>`<div class="msg ${m.uid===uid?'own':''}">${m.uid===uid?'':`<div class="who">${esc(nameOf(m))}</div>`}${esc(m.text)}</div>`).join(''):'<div class="empty">עוד אין הודעות. תתחיל לעקוץ 😏</div>';
+  box.scrollTop=box.scrollHeight}
+function showBubble(m){const b=$('bubble');b.innerHTML=`<b>${esc(nameOf(m))}:</b> ${esc(m.text)}`;b.classList.remove('hide');clearTimeout(bubT);bubT=setTimeout(()=>b.classList.add('hide'),4000)}
+function openChat(v){chatOpen=v;$('chat').classList.toggle('hide',!v);if(v){unread=0;$('bubble').classList.add('hide');renderChat();setTimeout(()=>$('chatIn').focus(),50)}else renderChat()}
+$('chatBtn').onclick=()=>openChat(!chatOpen);$('chatClose').onclick=()=>openChat(false);$('bubble').onclick=()=>openChat(true);
+async function sendChat(text){text=text.trim().slice(0,200);if(!text||!code)return;
+  const me=R&&R.seats.find(s=>s.uid===uid);
+  try{await F.addDoc(F.collection(D,'rooms',code,'chat'),{uid,name:(me&&me.name)||store.get('pk_name')||'שחקן',text,t:Date.now()})}catch(e){toast('ההודעה לא נשלחה')}}
+$('chatForm').onsubmit=e=>{e.preventDefault();const v=$('chatIn').value;$('chatIn').value='';sendChat(v)};
+$('quickc').innerHTML=['יד יפה 👏','בלוף! 🤥','אול־אין 🔥','חחחח','מהר, תורך ⏰','נייס האנד'].map(t=>`<button type="button">${t}</button>`).join('');
+$('quickc').querySelectorAll('button').forEach(b=>b.onclick=()=>sendChat(b.textContent));
+addEventListener('keydown',e=>{if(e.key==='Escape'&&chatOpen)openChat(false)});
+
+/* ---------- מארח: מנהל את המשחק ---------- */
+async function hostInit(){
+  if(S.hand&&S.hand.phase!=='showdown'){try{const d=await F.getDoc(sub('hands','_deck'));if(d.exists()&&d.data().no===S.hand.no)hostDeck=d.data().deck}catch(e){}}
+  F.onSnapshot(F.collection(D,'rooms',code,'players'),snap=>{let ch=false;
+    snap.forEach(d=>{const p=d.data(),nm=String(p.name||'').slice(0,16)||'שחקן',st=S.seats.find(x=>x.uid===d.id);
+      if(st){if(st.name!==nm){st.name=nm;ch=true}}
+      else if(S.seats.length<9){S.seats.push({uid:d.id,name:nm,chips:S.status==='playing'?S.settings.start:0});ch=true}});
+    if(ch)save()});
+  F.onSnapshot(F.query(F.collection(D,'rooms',code,'actions'),F.orderBy('t')),snap=>{
+    snap.docChanges().forEach(c=>{if(c.type==='added')queue.push({id:c.doc.id,...c.doc.data()})});pump()});
+}
+const save=()=>F.setDoc(roomRef(),S).catch(e=>toast('שמירה נכשלה: '+e.code));
+async function pump(){if(busy)return;busy=true;
+  while(queue.length){const a=queue.shift();let ch=false;
+    try{
+      if(a.type==='rebuy'){const st=S.seats.find(x=>x.uid===a.uid),h=S.hand;
+        if(st&&st.chips===0&&(!h||h.phase==='showdown'||!h.ps[a.uid])){st.chips=S.settings.start;ch=true}}
+      else if(a.type==='forcefold'){if(a.uid===S.host&&S.hand&&hostDeck)ch=applyAction(S,a.target,'fold',0,hostDeck)}
+      else if(S.hand&&a.no===S.hand.no&&hostDeck)ch=applyAction(S,a.uid,a.type,a.amt,hostDeck);
+      if(ch)await save();
+    }catch(e){console.error(e)}
+    F.deleteDoc(F.doc(D,'rooms',code,'actions',a.id)).catch(()=>{})}
+  busy=false}
+async function dealNew(){
+  const deck=newDeck(),h=startHand(S,deck);
+  if(!h){toast('צריך לפחות שני שחקנים עם ז׳יטונים');return}
+  hostDeck=deck;const b=F.writeBatch(D);
+  b.set(sub('hands','_deck'),{deck,no:h.no});
+  h.order.forEach((u,i)=>b.set(sub('hands',u),{no:h.no,cards:[deck[2*i],deck[2*i+1]]}));
+  b.set(roomRef(),S);await b.commit()}
+$('startBtn').onclick=async()=>{
+  const st=Math.floor(+$('startIn').value),sb=Math.floor(+$('sbIn').value),bb=Math.floor(+$('bbIn').value);
+  if(!(st>=4&&sb>=1&&bb>=sb&&bb*2<=st)){toast('בדוק את המספרים: הבליינד הגדול לפחות כמו הקטן, וקטן מחצי מהסכום ההתחלתי');return}
+  if(S.seats.length<2){toast('צריך לפחות עוד שחקן אחד');return}
+  S.settings={start:st,sb,bb};S.status='playing';S.seats.forEach(x=>x.chips=st);
+  $('startBtn').disabled=true;try{await dealNew()}finally{$('startBtn').disabled=false}};
+
+/* ---------- כל השחקנים ---------- */
+function act(type,amt=0){if(pending||!R.hand)return;pending=true;render();
+  F.addDoc(F.collection(D,'rooms',code,'actions'),{uid,type,amt,no:R.hand.no,t:Date.now()}).catch(e=>{pending=false;render();toast('הפעולה לא נשלחה: '+e.code)})}
+function render(){if(!R)return;
+  if(R.status==='lobby'){show('lobby');renderLobby();return}
+  show('game');renderGame()}
+function renderLobby(){
+  $('lobbyCode').textContent=R.code;$('pCount').textContent='('+R.seats.length+')';
+  $('lobbyList').innerHTML=R.seats.map((s,i)=>`<li><span class="av" style="background:${COLS[i%9]}">${esc(s.name[0]||'?')}</span><span>${esc(s.name)}</span>${s.uid===R.host?'<span class="tag">פתח את החדר</span>':s.uid===uid?'<span class="tag">אתה</span>':''}</li>`).join('');
+  $('hostBox').classList.toggle('hide',!isHost);$('waitTxt').classList.toggle('hide',isHost)}
+function renderGame(){
+  const h=R.hand,me=R.seats.find(s=>s.uid===uid);$('gCode').textContent=R.code;
+  const n=R.seats.length,mi=Math.max(0,R.seats.findIndex(s=>s.uid===uid)),wide=innerWidth>=620;
+  const res=h&&h.results,winU=res?res.wins.map(w=>w.uid):[];
+  let html='';
+  R.seats.forEach((s,i)=>{
+    const a=(90+(i-mi)*360/n)*Math.PI/180,x=50-(wide?47:44)*Math.cos(a),y=50+(wide?44:45)*Math.sin(a);
+    const p=h&&h.ps[s.uid],turn=h&&h.toAct===s.uid,shown=res&&res.shown[s.uid];
+    let mini='';
+    if(shown)mini=shown.map(c=>cardH(c,winU.includes(s.uid)?'win':'')).join('');
+    else if(p&&!p.folded&&s.uid!==uid&&h.phase!=='showdown')mini=cardH()+cardH();
+    const st=!p?(s.chips===0?'נגמרו הז׳יטונים':'ייכנס ביד הבאה'):p.folded?'קיפל':p.allin?'אול־אין':(res&&res.shown[s.uid]?esc((res.wins.find(w=>w.uid===s.uid)||{}).hand||''):'');
+    const by=y>55;
+    html+=`<div class="seat ${turn?'turn':''} ${p&&p.folded?'fold':''}" style="right:${x}%;top:${y}%">
+      ${p&&p.bet&&by?`<div class="bet" style="top:-40px">₪${p.bet}</div>`:''}
+      <div class="mini">${mini}</div>
+      <div class="pl">${h&&h.dealer===s.uid?'<span class="dl">D</span>':''}<div class="nm">${esc(s.name)}${s.uid===uid?' (אתה)':''}</div><div class="ch">₪${s.chips}</div>${st?`<div class="st">${st}</div>`:''}</div>
+      ${p&&p.bet&&!by?`<div class="bet" style="bottom:-24px">₪${p.bet}</div>`:''}
+    </div>`});
+  document.querySelectorAll('#table .seat').forEach(e=>e.remove());
+  $('table').insertAdjacentHTML('beforeend',html);
+  const board=h?h.board:[];
+  $('board').innerHTML=board.map(c=>cardH(c)).join('')+'<div class="slot"></div>'.repeat(5-board.length);
+  const pot=h?h.pot+h.order.reduce((t,u)=>t+h.ps[u].bet,0):0;
+  $('pot').textContent=pot?'קופה ₪'+pot:'';$('pot').classList.toggle('hide',!pot);
+  const nm=u=>(R.seats.find(s=>s.uid===u)||{}).name||'שחקן';
+  $('last').textContent=h&&h.last&&!res?nm(h.last.uid)+': '+h.last.text:'';
+  if(res){$('res').classList.remove('hide');$('res').innerHTML=res.wins.map(w=>`<div><b>${esc(nm(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join('')}
+  else $('res').classList.add('hide');
+  // הקלפים שלי
+  const mine=myHand&&h&&myHand.no===h.no&&h.ps[uid]?myHand.cards:null;let info='';
+  if(mine&&board.length>=3)info=`<div class="info">יש לך<b>${esc(handName(best(mine.concat(board))))}</b></div>`;
+  $('mine').innerHTML=mine?mine.map(c=>cardH(c)).join('')+info:'';
+  // פעולות
+  const my=h&&h.ps[uid],myTurn=h&&h.toAct===uid&&!res;
+  $('acts').classList.toggle('hide',!myTurn);
+  let status='';
+  if(!h)status=isHost?'':'מחכים לחלוקה…';
+  else if(res)status=isHost?'':'מחכים ליד הבאה…';
+  else if(!my)status='תצטרף ביד הבאה';
+  else if(my.folded)status='קיפלת. מחכים לסוף היד';
+  else if(!myTurn)status=h.toAct?'תור של '+nm(h.toAct):'';
+  if(me&&me.chips===0&&(!my||res))status='נגמרו לך הז׳יטונים';
+  $('status').textContent=status;
+  if(myTurn)renderActs(h,my,me);
+  // כפתורי מארח וקנייה חוזרת
+  let hb='';
+  if(isHost&&(!h||res))hb+='<button id="nextBtn">חלק יד הבאה</button>';
+  if(me&&me.chips===0&&(!my||res))hb+=`<button id="rebuyBtn" class="ghost">קנייה חוזרת (₪${R.settings.start})</button>`;
+  if(isHost&&h&&!res&&h.toAct&&h.toAct!==uid)hb+=`<button id="ffBtn" class="ghost" style="min-height:38px;font-size:13px">${esc(nm(h.toAct))} לא עונה? קפל בשמו</button>`;
+  $('hostBar').innerHTML=hb;
+  if($('nextBtn'))$('nextBtn').onclick=async e=>{e.target.disabled=true;S.hand&&S.hand.phase!=='showdown'||await dealNew();e.target.disabled=false};
+  if($('rebuyBtn'))$('rebuyBtn').onclick=()=>{if(pending)return;F.addDoc(F.collection(D,'rooms',code,'actions'),{uid,type:'rebuy',t:Date.now()});toast('ז׳יטונים בדרך')};
+  if($('ffBtn'))$('ffBtn').onclick=()=>F.addDoc(F.collection(D,'rooms',code,'actions'),{uid,type:'forcefold',target:h.toAct,t:Date.now()});
+}
+function renderActs(h,my,me){
+  const toCall=h.curBet-my.bet,maxTo=my.bet+me.chips,minTo=Math.min(h.curBet+h.minRaise,maxTo);
+  const pot=h.pot+h.order.reduce((t,u)=>t+h.ps[u].bet,0);
+  [$('aFold'),$('aCall'),$('aRaise')].forEach(b=>b.disabled=pending);
+  $('aFold').onclick=()=>act('fold');
+  $('aCall').textContent=toCall<=0?'צ׳ק':toCall>=me.chips?'אול־אין ₪'+maxTo:'השווה ₪'+toCall;
+  $('aCall').onclick=()=>act(toCall<=0?'check':'call');
+  const canRaise=maxTo>h.curBet&&toCall<me.chips;
+  $('raiseBox').classList.toggle('hide',!canRaise);
+  if(!canRaise)return;
+  const r=$('rRange');r.min=minTo;r.max=maxTo;r.step=1;
+  if(!(+r.value>=minTo&&+r.value<=maxTo)||r.dataset.no!=h.no+h.phase+h.curBet){r.value=minTo;r.dataset.no=h.no+h.phase+h.curBet}
+  const lbl=()=>{const v=+r.value;$('aRaise').textContent=v>=maxTo?'אול־אין ₪'+maxTo:(h.curBet===0?'הימור ₪':'העלאה ל־₪')+v};
+  lbl();r.oninput=lbl;
+  const opts=[['מינימום',minTo],['½ קופה',h.curBet+Math.ceil((pot+toCall)/2)],['קופה',h.curBet+pot+toCall],['הכל',maxTo]];
+  $('quick').innerHTML=opts.map(([t,v])=>`<button data-v="${Math.max(minTo,Math.min(maxTo,v))}">${t}</button>`).join('');
+  $('quick').querySelectorAll('button').forEach(b=>b.onclick=()=>{r.value=b.dataset.v;lbl()});
+  $('aRaise').onclick=()=>act('raise',+r.value);
+}
+addEventListener('resize',()=>{if(R&&R.status!=='lobby')renderGame()});
+init();
+}
+</script>
+</body>
+</html>
