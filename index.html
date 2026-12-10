@@ -144,7 +144,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .pot{background:#0007;border-radius:20px;padding:3px 14px 3px 10px;font-weight:800;color:var(--gold);display:flex;align-items:center;gap:6px}
 .chip{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle,#fff 0 30%,transparent 31%),var(--red);border:2px dashed #fff;flex:none;display:inline-block}
 .last{font-size:14px;color:#e6f2eb;min-height:21px;text-shadow:0 1px 2px #000}
-.res{background:#000c;border:1.5px solid var(--gold);border-radius:14px;padding:8px 14px;font-size:15px;max-width:100%;pointer-events:auto}
+.res{background:#000c;border:1.5px solid var(--gold);border-radius:14px;padding:8px 14px;font-size:15px;max-width:100%;pointer-events:auto;text-align:center;align-self:center;line-height:1.45}
 .res b{color:var(--gold)}
 .seat{position:absolute;width:98px;transform:translate(50%,-50%);text-align:center;z-index:3;transition:opacity .3s}
 .seat .mini{display:flex;justify-content:center;height:38px;margin-bottom:-10px;direction:ltr}
@@ -212,11 +212,11 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
       <div class="board b2 hide" id="board2"></div>
       <div class="pot hide" id="pot"></div>
       <div class="last" id="last"></div>
-      <div class="res hide" id="res"></div>
     </div>
   </div>
   <div class="me">
     <div class="mine" id="mine"></div>
+    <div class="res hide" id="res"></div>
     <div class="status" id="status"></div>
     <div class="vote hide" id="vote"></div>
     <div class="acts hide" id="acts">
@@ -277,6 +277,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 </style>
 <style>
 #game{min-height:100dvh}
+.table.two .center{inset-block-start:27%}
 .fsFloat{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:20;min-height:38px;padding:0 12px;font-size:14px;background:#0008}
 body.ingame .fsFloat,body.fs .fsFloat{display:none}
 #home,#lobby,#closed{padding-top:62px}
@@ -310,7 +311,9 @@ body.ingame .fsFloat,body.fs .fsFloat{display:none}
 <div id="newV" class="newv hide" role="button">✨ יש גרסה חדשה של המשחק. לחץ כאן לרענון</div>
 <div id="ledOv" class="overlay hide"><div class="sheet" role="dialog" aria-label="טבלת כסף">
   <h3>📊 כמה כל אחד הכניס<button id="ledClose" class="ghost" aria-label="סגור">×</button></h3>
-  <div id="ledBody"></div><p class="hint" id="appVer"></p></div></div>
+  <div id="ledBody"></div>
+  <button id="closeRoomBtn2" class="ghost hide" style="width:100%;margin-top:14px;border-color:#f28b82;color:#f28b82">🛑 המשחק נגמר: לסגור את החדר</button>
+  <p class="hint" id="appVer"></p></div></div>
 <div id="rbOv" class="overlay hide"><div class="sheet" role="dialog" aria-label="קנייה חוזרת">
   <h3>קנייה חוזרת<button id="rbClose" class="ghost" aria-label="סגור">×</button></h3>
   <label for="rbIn">כמה להכניס (₪)</label><input id="rbIn" type="number" inputmode="numeric" min="1">
@@ -846,14 +849,14 @@ function renderGame(){
   let html='';
   R.seats.forEach((s,i)=>{
     const {x,y}=seatPos(i,mi,n),p=h&&h.ps[s.uid],turn=h&&h.toAct===s.uid&&!res;
-    let shown=null,mini='',stt='';
+    let shown=null,mini='',stt='';const meSeat=s.uid===uid;
     if(BJ){const hd=h&&h.bj&&h.bj.hands[s.uid],row=bjRow(s.uid);
-      if(hd)mini=hd.c.map((c,j)=>{const a=an(`j${h.no}${s.uid}${j}`,j<2?j*150:0,500);return cardH(c,a.c+' flip',a.s)}).join('');
+      if(hd&&!meSeat)mini=hd.c.map((c,j)=>{const a=an(`j${h.no}${s.uid}${j}`,j<2?j*150:0,500);return cardH(c,a.c+' flip',a.s)}).join('');
       shown=hd?hd.c:null;
       stt=!p?(s.chips===0?'נגמרו הז׳יטונים':'ייכנס ביד הבאה'):row?esc(row.text):s.uid===h.dealer?'🏦 הבנק':h.bj&&h.bj.pending[s.uid]?'מהמר…':p.folded?'לא משחק':hd?String(bjVal(hd.c).t)+(bjVal(hd.c).t>21?' נשרף':isBJ(hd.c)?' בלאק ג׳ק!':''):''}
     else{
       shown=res?(res.shown[s.uid]||(h.reveal&&h.reveal[s.uid]&&cardsOf(h,s.uid))):(h&&h.phase==='allin'&&p&&!p.folded?cardsOf(h,s.uid):null);
-      if(shown)mini=shown.map((c,j)=>{const a=an(`s${h.no}${s.uid}${j}`,j*110,600);return cardH(c,(winU.includes(s.uid)?'win ':'')+a.c+' flip',a.s)}).join('');
+      if(shown&&!meSeat)mini=shown.map((c,j)=>{const a=an(`s${h.no}${s.uid}${j}`,j*110,600);return cardH(c,(winU.includes(s.uid)?'win ':'')+a.c+' flip',a.s)}).join('');
       else if(p&&!p.folded&&s.uid!==uid&&!res&&h.phase!=='join'){const a=anAbs(`d${h.no}${s.uid}`,arrive(s.uid),300);mini=Array.from({length:h.disc&&h.disc[s.uid]!=null?k-1:k},()=>cardH(null,a.c+' fade',a.s)).join('')}
       const w0=sres&&sres.wins.find(w=>w.uid===s.uid);
       stt=h&&h.phase==='join'?(h.join.pending[s.uid]?'מחליט…':h.join.in[s.uid]?'בפנים ✔':''):!p?(s.chips===0?'נגמרו הז׳יטונים':h&&h.sat&&h.sat[s.uid]?'דילג על היד':'ייכנס ביד הבאה'):p.folded?'קיפל':h.discard&&h.discard[s.uid]?'בוחר קלף לזריקה…':p.allin&&!res?'אול־אין':(w0&&w0.hand?esc(w0.hand):shown&&h.board.length>=3&&!revealing?esc(handName(bestFor(game,shown,h.board))):'')}
@@ -863,7 +866,7 @@ function renderGame(){
       <div class="sheepb">${SHEEP}</div>
       ${wa&&wa.c?`<div class="plus" ${wa.s}>+₪${win.amount}</div>`:''}
       ${betShow&&by?`<div class="bet" style="top:-42px"><i class="chip"></i>₪${betShow}</div>`:''}
-      <div class="mini ${shown?'big':''}">${mini}</div>
+      <div class="mini ${shown&&mini?'big':''}">${mini}</div>
       <div class="pl">${h&&h.dealer===s.uid?`<span class="dl">${BJ?'🏦':'D'}</span>`:''}
         <div class="top2"><span class="av" style="--c:${COLS[i%9]}">${esc(s.name[0]||'?')}</span><span class="nm">${esc(s.name)}</span></div>
         <div class="ch">₪${s.chips-pend}</div>${stt?`<div class="st">${stt}</div>`:''}<div class="tbar"><i></i></div></div>
@@ -882,7 +885,7 @@ function renderGame(){
         const a=open&&plan.t[i]!=null?anAbs(`q${h.no}-${i}`,rvStart+plan.t[i],750):{c:'',s:''};return cardH(c,a.c+' turn',a.s)}).join('')
       :'<div class="slot"></div><div class="slot"></div>';
     if(d.length)lab=open&&!revealing?'הבנק: '+bjVal(d).t:'הבנק מראה '+bjVal([d[0]]).t;
-    $('board2').classList.add('hide')}
+    $('board2').classList.add('hide');$('table').classList.remove('two')}
   else{
     const nb=h?board.findIndex((c,i)=>!seen.has(`b${h.no}-${i}`)):-1;
     let cards=board.map((c,i)=>{const run=res&&h.ran&&i>=(h.runFrom||0)&&plan.t[i]!=null,a=run?anAbs(`b${h.no}-${i}`,rvStart+plan.t[i],750):an(`b${h.no}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+(run?' turn':' flip'),a.s)}).join('');
@@ -891,7 +894,7 @@ function renderGame(){
     if(ghost){cards+=ghost.map((c,i)=>{const a=an(`g${h.no}-${i}`,1300+i*450,750);return cardH(c,'ghost '+a.c+' turn',a.s)}).join('');lab='👀 מה היה נפתח'}
     else cards+='<div class="slot"></div>'.repeat(5-board.length);
     $('board').innerHTML=cards;
-    const b2=h&&h.board2;$('board2').classList.toggle('hide',!b2);
+    const b2=h&&h.board2;$('board2').classList.toggle('hide',!b2);$('table').classList.toggle('two',!!b2);
     if(b2){let base=0;while(base<5&&b2[base]===board[base])base++;lab='לוח 2';
       $('board2').innerHTML=b2.map((c,i)=>{if(i<base)return cardH(c,'dim');const a=plan.t2&&plan.t2[i]!=null?anAbs(`c${h.no}-${i}`,rvStart+plan.t2[i],750):an(`c${h.no}-${i}`,0,650);return cardH(c,a.c+' turn',a.s)}).join('')}}
   blab.textContent=lab;blab.classList.toggle('hide',!lab);
@@ -1118,7 +1121,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-10.11';
+const APP_V='2026-12-10.12';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
@@ -1131,14 +1134,14 @@ $('fsBtn').onclick=goFull;$('fsFloat').onclick=goFull;
 function ledgerHTML(){if(!R)return'';const h=R.hand,st=R.settings;
   const rows=R.seats.map(s=>{const p=h&&!h.results&&h.ps&&h.ps[s.uid],inPlay=p?(h.game==='blackjack'?p.bet:p.total):0,buy=s.buy??st.start,now=s.chips+inPlay;return{n:s.name,buy,now,d:now-buy}}).sort((a,b)=>b.d-a.d);
   return `<table class="led"><thead><tr><th>שחקן</th><th class="n">הכניס</th><th class="n">יש עכשיו</th><th class="n">רווח/הפסד</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.n)}</td><td class="n">₪${r.buy}</td><td class="n">₪${r.now}</td><td class="n ${r.d>0?'up':r.d<0?'dn':''}">${r.d>0?'+':r.d<0?'−':''}₪${Math.abs(r.d)}</td></tr>`).join('')}</tbody></table>`}
-$('ledBtn').onclick=()=>{$('ledBody').innerHTML=ledgerHTML();$('appVer').textContent='גרסה '+APP_V;$('ledOv').classList.remove('hide')};
+$('ledBtn').onclick=()=>{$('ledBody').innerHTML=ledgerHTML();closeArm=0;$('closeRoomBtn2').textContent='🛑 המשחק נגמר: לסגור את החדר';$('closeRoomBtn2').classList.toggle('hide',!(R&&R.host===uid));$('appVer').textContent='גרסה '+APP_V;$('ledOv').classList.remove('hide')};
 $('ledClose').onclick=()=>$('ledOv').classList.add('hide');$('rbClose').onclick=()=>$('rbOv').classList.add('hide');
 ['ledOv','rbOv'].forEach(id=>$(id).onclick=e=>{if(e.target.id===id)$(id).classList.add('hide')});
 $('rbGo').onclick=()=>rebuy($('rbIn').value);
 let closeArm=0;
-$('closeRoomBtn').onclick=async()=>{const b=$('closeRoomBtn');
+$('closeRoomBtn').onclick=$('closeRoomBtn2').onclick=async e=>{const b=e.currentTarget;
   if(Date.now()-closeArm>4000){closeArm=Date.now();b.textContent='בטוח? לחץ שוב כדי לסגור לכולם';return}
-  try{await withTimeout(F.updateDoc(roomRef(),{status:'closed',closedAt:Date.now()}));$('setOv').classList.add('hide')}catch(e){toast('לא הצלחתי לסגור: '+(e.code||e.message))}};
+  try{await withTimeout(F.updateDoc(roomRef(),{status:'closed',closedAt:Date.now()}));$('setOv').classList.add('hide');$('ledOv').classList.add('hide')}catch(e){toast('לא הצלחתי לסגור: '+(e.code||e.message))}};
 // בודק כל דקה אם עלתה גרסה חדשה, כדי שאף אחד לא ישחק עם קוד ישן
 async function checkVersion(){try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});const t=await r.text(),m=t.match(/APP_V='([^']+)'/);
   if(m&&m[1]!==APP_V)$('newV').classList.remove('hide')}catch(e){}}
