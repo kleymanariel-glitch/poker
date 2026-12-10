@@ -254,6 +254,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .mine .card.pick{cursor:pointer;transition:transform .15s,box-shadow .15s}
 .mine .card.sel{transform:translateY(-14px) rotate(-4deg);box-shadow:0 0 0 3px var(--red),0 8px 16px #000a;opacity:.85}
 .res small{color:var(--mute)}
+.card.ghost{opacity:.62;filter:saturate(.5);outline:2px dashed #ffffffaa;outline-offset:2px}
 #musicBtn.off{opacity:.5;text-decoration:line-through}
 </style>
 <div id="bubble" class="bubble hide"></div>
@@ -323,8 +324,8 @@ function cmpS(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]|
 function best(cs){let b=null;const n=cs.length;
   for(let a=0;a<n;a++)for(let c=a+1;c<n;c++)for(let d=c+1;d<n;d++)for(let e=d+1;e<n;e++)for(let f=e+1;f<n;f++){const s=score5([cs[a],cs[c],cs[d],cs[e],cs[f]]);if(!b||cmpS(s,b)>0)b=s}
   return b}
-const holesN=g=>g==='omaha5'?5:g==='omaha4'?4:(g==='pine_before'||g==='pine_after')?3:2;
-const GAMES={holdem:'טקסס הולדם',omaha4:'אומה 4',omaha5:'אומה 5',pine_before:'אננס לפני הפלופ',pine_after:'אננס אחרי הפלופ'};
+const holesN=g=>g==='blackjack'?0:g==='omaha5'?5:g==='omaha4'?4:(g==='pine_before'||g==='pine_after')?3:2;
+const GAMES={holdem:'טקסס הולדם',omaha4:'אומה 4',omaha5:'אומה 5',pine_before:'אננס לפני הפלופ',pine_after:'אננס אחרי הפלופ',blackjack:'בלאק ג׳ק'};
 function bestFor(game,hl,board){if(!String(game).startsWith('omaha'))return best(hl.concat(board));let b=null;
   for(let a=0;a<hl.length;a++)for(let c=a+1;c<hl.length;c++)for(let x=0;x<board.length;x++)for(let y=x+1;y<board.length;y++)for(let z=y+1;z<board.length;z++){const s=score5([hl[a],hl[c],board[x],board[y],board[z]]);if(!b||cmpS(s,b)>0)b=s}
   return b}
@@ -352,6 +353,7 @@ function startHand(S,deck){
   const h={no:S.handNo,game,k,seq:0,dealer,order:ids,ps,board:[],board2:null,pot:0,curBet:0,minRaise:S.settings.bb,phase:'preflop',toAct:null,last:null,results:null,dp:ids.length*k,disc:{},discard:null,rit:null};
   S.hand=h;
   const pending=()=>{const o={};ids.forEach(u=>o[u]=true);return o};
+  if(game==='blackjack'){bjStart(S,h,deck);return h}
   if(BLIND_GAMES.includes(game)){
     h.curBet=S.settings.bb;
     h.sb=ids.length===2?dealer:after(ids,dealer,1);h.bb=after(ids,h.sb,1);
@@ -388,7 +390,7 @@ function goAllin(S,deck){const h=S.hand;
 function resolveAllin(S,deck,twice){const h=S.hand;
   if(!h||h.phase!=='allin')return false;
   twice=twice&&h.rit&&h.rit.ok;
-  const base=h.board.slice();while(h.board.length<5)h.board.push(deck[h.dp++]);
+  const base=h.board.slice();h.runFrom=base.length;while(h.board.length<5)h.board.push(deck[h.dp++]);
   if(twice){const b2=base.slice();while(b2.length<5)b2.push(deck[h.dp++]);h.board2=b2}
   h.ran=twice?2:1;h.rit=null;showdown(S,deck);return true}
 // אננס: כל אחד זורק קלף אחד
@@ -426,7 +428,7 @@ function award(S,wins,shown,names){const h=S.hand;
   h.results={wins:Object.entries(wins).map(([uid,amount])=>({uid,amount,hand:names[uid]||null})),shown};
   h.pot=0;h.phase='showdown';h.toAct=null;h.discard=null;h.rit=null}
 function applyAction(S,uid,type,amt,deck){const h=S.hand;
-  if(!h||h.phase==='showdown'||h.toAct!==uid)return false;
+  if(!h||h.game==='blackjack'||h.phase==='showdown'||h.toAct!==uid)return false;
   const p=h.ps[uid],s=seatOf(S,uid),toCall=h.curBet-p.bet;let text;
   if(type==='fold'){p.folded=true;text='קיפל'}
   else if(type==='check'){if(toCall>0)return false;text='צ׳ק'}
@@ -441,6 +443,60 @@ function applyAction(S,uid,type,amt,deck){const h=S.hand;
       h.curBet=to;text=p.allin?'אול־אין ₪'+to:(was===0?'הימר ₪'+to:'העלה ל־₪'+to)}
   }else return false;
   p.acted=true;h.seq=(h.seq||0)+1;h.last={uid,text};advance(S,deck);return true}
+/* ---------- בלאק ג'ק: הדילר הוא הבנק ---------- */
+function bjVal(cs){let t=0,a=0;cs.forEach(c=>{const r=c[0];if(r==='A'){t+=11;a++}else if('TJQK'.includes(r))t+=10;else t+=+r});while(t>21&&a){t-=10;a--}return{t,soft:a>0}}
+const isBJ=cs=>cs.length===2&&bjVal(cs).t===21;
+const draw=(h,deck)=>deck[(h.dp++)%deck.length];
+function bjStart(S,h,deck){const di=h.order.indexOf(h.dealer);
+  h.k=0;h.dp=0;h.phase='bjmax';h.curBet=0;
+  h.bj={max:null,pending:{},hands:{},dealer:[],players:[...h.order.slice(di+1),...h.order.slice(0,di)],turnOrder:[]};
+  const m=S.settings.bjMaxNow;if(m!=null){delete S.settings.bjMaxNow;bjSetMax(S,h.dealer,m,deck)}}
+function bjSetMax(S,uid,max,deck){const h=S.hand;if(!h||h.phase!=='bjmax'||uid!==h.dealer)return false;
+  max=Math.floor(+max);if(!(max>=1))return false;
+  h.bj.max=max;h.phase='bjbet';h.bj.players.forEach(u=>h.bj.pending[u]=true);h.seq=(h.seq||0)+1;return true}
+function bjBet(S,uid,amt,deck){const h=S.hand;if(!h||h.phase!=='bjbet'||!h.bj.pending[uid])return false;
+  const s=seatOf(S,uid);amt=Math.floor(+amt);if(!(amt>=0&&amt<=Math.min(h.bj.max,s.chips)))return false;
+  delete h.bj.pending[uid];if(amt>0)put(S,h,uid,amt);else h.ps[uid].folded=true;h.seq=(h.seq||0)+1;
+  if(Object.keys(h.bj.pending).length)return true;
+  bjDeal(S,deck);return true}
+function bjDeal(S,deck){const h=S.hand,pl=h.bj.players.filter(u=>!h.ps[u].folded);
+  if(!pl.length){award(S,{},{},{});h.results.bj=[];h.results.note='אף אחד לא הימר ביד הזו';return}
+  for(let r=0;r<2;r++){pl.forEach(u=>{(h.bj.hands[u]=h.bj.hands[u]||{c:[],done:false,dbl:false}).c.push(draw(h,deck))});h.bj.dealer.push(draw(h,deck))}
+  h.bj.turnOrder=pl;h.phase='bjplay';
+  if(isBJ(h.bj.dealer)){bjSettle(S,deck);return}
+  pl.forEach(u=>{if(isBJ(h.bj.hands[u].c))h.bj.hands[u].done=true});
+  bjNext(S,deck)}
+function bjNext(S,deck){const h=S.hand,u=h.bj.turnOrder.find(x=>!h.bj.hands[x].done);if(u){h.toAct=u;return}h.toAct=null;bjSettle(S,deck)}
+function bjCanDouble(S,uid){const h=S.hand,hd=h&&h.bj&&h.bj.hands[uid];return !!hd&&hd.c.length===2&&seatOf(S,uid).chips>=h.ps[uid].bet}
+function bjAct(S,uid,type,deck){const h=S.hand;if(!h||h.phase!=='bjplay'||h.toAct!==uid)return false;
+  const hd=h.bj.hands[uid],p=h.ps[uid];let text;
+  if(type==='hit'){hd.c.push(draw(h,deck));text='קלף';if(bjVal(hd.c).t>=21)hd.done=true}
+  else if(type==='stand'){hd.done=true;text='מספיק'}
+  else if(type==='double'){if(!bjCanDouble(S,uid))return false;put(S,h,uid,p.bet);hd.dbl=true;hd.c.push(draw(h,deck));hd.done=true;text='דאבל'}
+  else return false;
+  h.seq=(h.seq||0)+1;h.last={uid,text};bjNext(S,deck);return true}
+function bjSettle(S,deck){const h=S.hand,d=h.bj.dealer,pl=h.bj.turnOrder,bank=seatOf(S,h.dealer),dbj=isBJ(d);
+  h.bj.shownFrom=d.length;
+  if(!dbj&&pl.some(u=>bjVal(h.bj.hands[u].c).t<=21&&!isBJ(h.bj.hands[u].c)))while(bjVal(d).t<17)d.push(draw(h,deck));
+  const dv=bjVal(d).t,res=[];
+  pl.forEach(u=>{const c=h.bj.hands[u].c,v=bjVal(c).t,bet=h.ps[u].bet,pbj=isBJ(c);let k,text;
+    if(v>21){k=-1;text='נשרף ('+v+')'}
+    else if(pbj&&!dbj){k=1.5;text='בלאק ג׳ק!'}
+    else if(dbj&&!pbj){k=-1;text='לבנק בלאק ג׳ק'}
+    else if(dv>21){k=1;text=v+', הבנק נשרף'}
+    else if(v>dv){k=1;text=v+' מול '+dv}
+    else if(v===dv){k=0;text='תיקו '+v}
+    else{k=-1;text=v+' מול '+dv}
+    res.push({u,bet,k,text})});
+  const out=[];let bankNet=0;
+  res.filter(o=>o.k<0).forEach(o=>{bank.chips+=o.bet;bankNet+=o.bet;out.push({uid:o.u,net:-o.bet,text:o.text,bet:o.bet,back:0})});
+  res.filter(o=>o.k===0).forEach(o=>{seatOf(S,o.u).chips+=o.bet;out.push({uid:o.u,net:0,text:o.text,bet:o.bet,back:o.bet})});
+  res.filter(o=>o.k>0).forEach(o=>{const want=Math.floor(o.bet*o.k),pay=Math.min(want,bank.chips);bank.chips-=pay;bankNet-=pay;seatOf(S,o.u).chips+=o.bet+pay;
+    out.push({uid:o.u,net:pay,text:o.text+(pay<want?' (לבנק נגמר הכסף)':''),bet:o.bet,back:o.bet+pay})});
+  h.order.forEach(u=>h.ps[u].bet=0);
+  out.unshift({uid:h.dealer,net:bankNet,text:'הבנק: '+(dv>21?'נשרף ('+dv+')':dbj?'בלאק ג׳ק':dv),bank:true,bet:0,back:bankNet});
+  h.pot=0;h.phase='showdown';h.toAct=null;
+  h.results={wins:out.filter(o=>o.net>0).map(o=>({uid:o.uid,amount:o.net,hand:o.text})),shown:{},bj:out}}
 
 
 const SHEEP_MS=window.__SHEEP_MS||20000, NEXT_MS=window.__NEXT_MS||9000;
@@ -563,12 +619,14 @@ function setFormGame(p,g){formGame[p]=g;
   document.querySelectorAll(`#${p==='l'?'formL':'formS'} .fh`).forEach(e=>e.classList.toggle('hide',om));
   document.querySelectorAll(`#${p==='l'?'formL':'formS'} .fo`).forEach(e=>e.classList.toggle('hide',!om));
   $(p+'BbL').textContent=om?'הימור מינימלי':'בליינד גדול';
+  const bj=g==='blackjack';$(p+'Bb').parentElement.classList.toggle('hide',bj);if(bj)document.querySelectorAll(`#${p==='l'?'formL':'formS'} .fo`).forEach(e=>e.classList.add('hide'));
   $(p+'Hint').textContent=HINT[g]}
 const HINT={holdem:'2 קלפים לכל אחד, בליינדים ודיבור לפני הפלופ.',
   omaha4:'4 קלפים לכל אחד. כולם שמים אנטה, ומדברים פעם ראשונה אחרי הפלופ. ביד משתמשים בדיוק ב־2 קלפים שלך וב־3 מהשולחן.',
   omaha5:'5 קלפים לכל אחד. כולם שמים אנטה, ומדברים פעם ראשונה אחרי הפלופ. ביד משתמשים בדיוק ב־2 קלפים שלך וב־3 מהשולחן.',
   pine_before:'3 קלפים לכל אחד. לפני שמהמרים כל אחד זורק קלף ונשאר עם 2, ואז ממשיכים כמו הולדם עם בליינדים.',
-  pine_after:'כולם שמים אנטה ומקבלים 3 קלפים. הפלופ נפתח מיד, כל אחד זורק קלף ונשאר עם 2, ואז מהמרים כרגיל.'};
+  pine_after:'כולם שמים אנטה ומקבלים 3 קלפים. הפלופ נפתח מיד, כל אחד זורק קלף ונשאר עם 2, ואז מהמרים כרגיל.',
+  blackjack:'הדילר הוא הבנק: בכל יד הוא קובע הימור מקסימלי, כל אחד מהמר נגדו עד הסכום הזה. בלאק ג׳ק משלם 3:2, הבנק עוצר ב־17. הבנק עובר כל יד.'};
 ['l','s'].forEach(p=>$(p+'Games').querySelectorAll('button').forEach(b=>b.onclick=()=>setFormGame(p,b.dataset.g)));
 setFormGame('l','holdem');
 function fillForm(p,st){setFormGame(p,st.game||'holdem');$(p+'Sb').value=st.sb;$(p+'Bb').value=st.bb;$(p+'Ante').value=st.ante??1;if($(p+'Start'))$(p+'Start').value=st.start}
@@ -605,7 +663,7 @@ async function act(type,amt=0){if(acting||!R||!R.hand)return;acting=true;render(
 async function foldFor(target,seq){
   try{await txn(async t=>{const S=(await t.get(roomRef())).data(),ds=await t.get(deckRef()),dk=ds.exists()?ds.data():null;
       if(!S.hand||!dk||dk.no!==S.hand.no||S.hand.toAct!==target||(S.hand.seq||0)!==seq)return;
-      applyAction(S,target,'fold',0,dk.deck);t.set(roomRef(),S)})}catch(e){toast('לא עבר: '+(e.code||e.message))}}
+      if(S.hand.game==='blackjack')bjAct(S,target,'stand',dk.deck);else applyAction(S,target,'fold',0,dk.deck);t.set(roomRef(),S)})}catch(e){toast('לא עבר: '+(e.code||e.message))}}
 async function withDeck(fn){return txn(async t=>{const S=(await t.get(roomRef())).data(),ds=await t.get(deckRef()),dk=ds.exists()?ds.data():null;
   if(!S.hand||!dk||dk.no!==S.hand.no)return false;const r=fn(S,dk.deck);if(r)t.set(roomRef(),S);return r})}
 const live=h=>h.order.filter(u=>!h.ps[u].folded);
@@ -627,7 +685,7 @@ const dcVote=yes=>safe(txn(async t=>{const S=(await t.get(roomRef())).data();if(
 async function pickGame(game,ante){
   try{const r=await txn(async t=>{const S=(await t.get(roomRef())).data();
       if(!S.pick||S.pick.dealer!==uid||S.pick.game||(S.hand&&S.hand.phase!=='showdown'))return 'skip';
-      S.pick.game=game;S.settings.game=game;if(ante!=null&&!BLIND_GAMES.includes(game))S.settings.ante=ante;
+      S.pick.game=game;S.settings.game=game;if(game==='blackjack'){S.settings.bjMax=ante;S.settings.bjMaxNow=ante}else if(ante!=null&&!BLIND_GAMES.includes(game))S.settings.ante=ante;
       const deck=dealInto(S);if(!deck){t.update(roomRef(),{pick:S.pick,settings:S.settings});return 'few'}
       t.set(deckRef(),{no:S.hand.no,deck});t.set(roomRef(),S);return 'ok'});
     if(r==='few'){fewChips=true;render()}}catch(e){toast('לא הצלחתי לחלק: '+(e.code||e.message))}}
@@ -669,126 +727,197 @@ function seatPos(i,mi,n){const wide=innerWidth>=620,a=(90+(i-mi)*360/n)*Math.PI/
 function rawCards(h,u){if(!h||!DK||DK.no!==h.no||!h.ps[u])return null;const i=h.order.indexOf(u),k=h.k||2;return DK.deck.slice(k*i,k*i+k)}
 function cardsOf(h,u){const c=rawCards(h,u),d=h&&h.disc&&h.disc[u];if(c&&d!=null&&d>=0)c.splice(d,1);return c}
 const myCards=h=>cardsOf(h,uid);
+function streetTimes(from){const t={};let at=500;
+  if(from<3){[0,1,2].forEach(i=>t[i]=at+i*220);at+=2300}
+  if(from<4){t[3]=at;at+=2600}
+  t[4]=at;return{t,end:at+800}}
+function revealPlan(h){
+  if(h.game==='blackjack'){const n=h.bj?h.bj.dealer.length:0,t={};if(n>1){t[1]=400;for(let i=2;i<n;i++)t[i]=400+(i-1)*1100}return{t,t2:null,end:n>1?400+(n-2)*1100+1100:0}}
+  if(h.ran){const a=streetTimes(h.runFrom||0);let t2=null,end=a.end;
+    if(h.board2){const b=streetTimes(h.runFrom||0);t2={};Object.entries(b.t).forEach(([i,v])=>t2[i]=v*.6+a.end+300);end=a.end+300+b.end*.6}
+    return{t:a.t,t2,end}}
+  return{t:{},t2:null,end:0}}
+let rvTimer=null,bjBetVal=null,bjMaxVal=null;
 function renderGame(){
   const h=R.hand,isHost=R.host===uid,me=R.seats.find(s=>s.uid===uid),now=Date.now();
   $('gCode').textContent=R.code;$('setBtn').classList.toggle('hide',!isHost);
-  const st=R.settings,game=h?h.game||'holdem':st.game;
-  const stake=BLIND_GAMES.includes(game)?`בליינדים ${st.sb}/${st.bb}`:`אנטה ${h&&h.ante!=null?h.ante:st.ante}`,dc=st.mode==='dc';
+  const st=R.settings,game=h?h.game||'holdem':st.game,BJ=game==='blackjack';
+  const stake=BJ?(h&&h.bj&&h.bj.max?`מקסימום ₪${h.bj.max}`:'הדילר הוא הבנק'):BLIND_GAMES.includes(game)?`בליינדים ${st.sb}/${st.bb}`:`אנטה ${st.ante}`,dc=st.mode==='dc';
   $('gBadge').innerHTML=(dc?'🎲 דילר צ׳ויס · ':'')+`${esc(GAMES[game])} · <small>${esc(stake)}</small>`+(h&&!dc&&st.game!==game?` · הבא: ${esc(GAMES[st.game])}`:'');
   const n=R.seats.length,mi=Math.max(0,R.seats.findIndex(s=>s.uid===uid));
-  const res=h&&h.results,winU=res?res.wins.map(w=>w.uid):[],k=h?h.k||2:2;
+  const res=h&&h.results,k=h?h.k??2:2;
+  // פתיחה איטית: התוצאה מופיעה רק אחרי שכל הקלפים נפתחו
+  const plan=res?revealPlan(h):{t:{},t2:null,end:0};
+  if(res&&!seen.has('rv'+h.no))seen.set('rv'+h.no,now);
+  const rvStart=res?seen.get('rv'+h.no):0,rvEnd=rvStart+plan.end,revealing=!!res&&now<rvEnd;
+  if(revealing&&rvTimer!==h.no){rvTimer=h.no;setTimeout(render,rvEnd-now+40)}
+  const sres=revealing?null:res,winU=sres?sres.wins.map(w=>w.uid):[];
   // חלוקה חדשה: קלפים עפים מהמרכז
   const fresh=h&&lastDealt!==h.no&&(lastDealt!==null||(h.seq||0)===0);
   const order=h?h.order.slice():[];
   if(h){const di=order.indexOf(h.dealer);order.push(...order.splice(0,di+1))}
   const STEP=70,FLY=420,dealStart=h?(seen.get('deal'+h.no)??(fresh?now:0)):0;
   if(h&&!seen.has('deal'+h.no))seen.set('deal'+h.no,dealStart);
-  const arrive=u=>dealStart+((k-1)*order.length+order.indexOf(u))*STEP+FLY;
+  const arrive=u=>dealStart+((Math.max(k,1)-1)*order.length+order.indexOf(u))*STEP+FLY;
+  const bjRow=u=>sres&&sres.bj&&sres.bj.find(o=>o.uid===u);
   let html='';
   R.seats.forEach((s,i)=>{
-    const {x,y}=seatPos(i,mi,n),p=h&&h.ps[s.uid],turn=h&&h.toAct===s.uid&&!res,shown=res?(res.shown[s.uid]||(h.reveal&&h.reveal[s.uid]&&cardsOf(h,s.uid))):(h&&h.phase==='allin'&&p&&!p.folded?cardsOf(h,s.uid):null);
-    let mini='';
-    if(shown)mini=shown.map((c,j)=>{const a=an(`s${h.no}${s.uid}${j}`,j*110,600);return cardH(c,(winU.includes(s.uid)?'win ':'')+a.c+' flip',a.s)}).join('');
-    else if(p&&!p.folded&&s.uid!==uid&&!res){const a=anAbs(`d${h.no}${s.uid}`,arrive(s.uid),300);mini=Array.from({length:h.disc&&h.disc[s.uid]!=null?k-1:k},()=>cardH(null,a.c+' fade',a.s)).join('')}
-    const win=res&&res.wins.find(w=>w.uid===s.uid);
-    const stt=!p?(s.chips===0?'נגמרו הז׳יטונים':'ייכנס ביד הבאה'):p.folded?'קיפל':h.discard&&h.discard[s.uid]?'בוחר קלף לזריקה…':p.allin?'אול־אין':(win&&win.hand?esc(win.hand):shown&&h.board.length>=3?esc(handName(bestFor(game,shown,h.board))):'');
+    const {x,y}=seatPos(i,mi,n),p=h&&h.ps[s.uid],turn=h&&h.toAct===s.uid&&!res;
+    let shown=null,mini='',stt='';
+    if(BJ){const hd=h&&h.bj&&h.bj.hands[s.uid],row=bjRow(s.uid);
+      if(hd)mini=hd.c.map((c,j)=>{const a=an(`j${h.no}${s.uid}${j}`,j<2?j*150:0,500);return cardH(c,a.c+' flip',a.s)}).join('');
+      shown=hd?hd.c:null;
+      stt=!p?(s.chips===0?'נגמרו הז׳יטונים':'ייכנס ביד הבאה'):row?esc(row.text):s.uid===h.dealer?'🏦 הבנק':h.bj&&h.bj.pending[s.uid]?'מהמר…':p.folded?'לא משחק':hd?String(bjVal(hd.c).t)+(bjVal(hd.c).t>21?' נשרף':isBJ(hd.c)?' בלאק ג׳ק!':''):''}
+    else{
+      shown=res?(res.shown[s.uid]||(h.reveal&&h.reveal[s.uid]&&cardsOf(h,s.uid))):(h&&h.phase==='allin'&&p&&!p.folded?cardsOf(h,s.uid):null);
+      if(shown)mini=shown.map((c,j)=>{const a=an(`s${h.no}${s.uid}${j}`,j*110,600);return cardH(c,(winU.includes(s.uid)?'win ':'')+a.c+' flip',a.s)}).join('');
+      else if(p&&!p.folded&&s.uid!==uid&&!res){const a=anAbs(`d${h.no}${s.uid}`,arrive(s.uid),300);mini=Array.from({length:h.disc&&h.disc[s.uid]!=null?k-1:k},()=>cardH(null,a.c+' fade',a.s)).join('')}
+      const w0=sres&&sres.wins.find(w=>w.uid===s.uid);
+      stt=!p?(s.chips===0?'נגמרו הז׳יטונים':'ייכנס ביד הבאה'):p.folded?'קיפל':h.discard&&h.discard[s.uid]?'בוחר קלף לזריקה…':p.allin&&!res?'אול־אין':(w0&&w0.hand?esc(w0.hand):shown&&h.board.length>=3&&!revealing?esc(handName(bestFor(game,shown,h.board))):'')}
+    const win=sres&&sres.wins.find(w=>w.uid===s.uid),bjr=BJ&&revealing&&res.bj?res.bj.find(o=>o.uid===s.uid):null,pend=revealing?(BJ?(bjr?bjr.back||0:0):((res.wins.find(w=>w.uid===s.uid)||{}).amount||0)):0,betShow=p?(p.bet||(bjr&&bjr.bet)||0):0;
     const by=y>55,wa=win?an(`w${h.no}${s.uid}`,0,2400):null;
     html+=`<div class="seat ${turn?'turn':''} ${p&&p.folded?'fold':''} ${win?'won':''}" data-u="${esc(s.uid)}" style="right:${x}%;top:${y}%">
       <div class="sheepb">${SHEEP}</div>
       ${wa&&wa.c?`<div class="plus" ${wa.s}>+₪${win.amount}</div>`:''}
-      ${p&&p.bet&&by?`<div class="bet" style="top:-42px"><i class="chip"></i>₪${p.bet}</div>`:''}
+      ${betShow&&by?`<div class="bet" style="top:-42px"><i class="chip"></i>₪${betShow}</div>`:''}
       <div class="mini ${shown?'big':''}">${mini}</div>
-      <div class="pl">${h&&h.dealer===s.uid?'<span class="dl">D</span>':''}
+      <div class="pl">${h&&h.dealer===s.uid?`<span class="dl">${BJ?'🏦':'D'}</span>`:''}
         <div class="top2"><span class="av" style="--c:${COLS[i%9]}">${esc(s.name[0]||'?')}</span><span class="nm">${esc(s.name)}</span></div>
-        <div class="ch">₪${s.chips}</div>${stt?`<div class="st">${stt}</div>`:''}<div class="tbar"><i></i></div></div>
-      ${p&&p.bet&&!by?`<div class="bet" style="bottom:-24px"><i class="chip"></i>₪${p.bet}</div>`:''}
+        <div class="ch">₪${s.chips-pend}</div>${stt?`<div class="st">${stt}</div>`:''}<div class="tbar"><i></i></div></div>
+      ${betShow&&!by?`<div class="bet" style="bottom:-24px"><i class="chip"></i>₪${betShow}</div>`:''}
     </div>`});
   document.querySelectorAll('#table .seat').forEach(e=>e.remove());
   $('table').insertAdjacentHTML('beforeend',html);
-  if(fresh){lastDealt=h.no;flyDeal(order,k,mi,n,dealStart)}
+  if(fresh){lastDealt=h.no;if(k)flyDeal(order,k,mi,n,dealStart)}
   else if(h&&lastDealt!==h.no)lastDealt=h.no;
   if(h&&lastGame!==null&&lastGame!==game&&fresh)toast('מתחילים '+GAMES[game]+'!');
   if(h)lastGame=game;
-  // הלוח
-  const board=h?h.board:[];
-  const nb=h?board.findIndex((c,i)=>!seen.has(`b${h.no}-${i}`)):-1;
-  $('board').innerHTML=board.map((c,i)=>{const a=an(`b${h.no}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+' flip',a.s)}).join('')+'<div class="slot"></div>'.repeat(5-board.length);
-  const b2=h&&h.board2;$('board2').classList.toggle('hide',!b2);$('blab').classList.toggle('hide',!b2);
-  if(b2){let base=0;while(base<5&&b2[base]===board[base])base++;
-    $('board2').innerHTML=b2.map((c,i)=>{if(i<base)return cardH(c,'dim');const a=an(`c${h.no}-${i}`,900+(i-base)*170,650);return cardH(c,a.c+' flip',a.s)}).join('')}
+  // הלוח (או הקלפים של הבנק בבלאק ג'ק)
+  const board=h?h.board:[],blab=$('blab');let lab='';
+  if(BJ){const d=h&&h.bj?h.bj.dealer:[],open=h&&h.phase==='showdown';
+    $('board').innerHTML=d.length?d.map((c,i)=>{if(i===1&&!open)return cardH(null);if(i===0)return cardH(c);
+        const a=open&&plan.t[i]!=null?anAbs(`q${h.no}-${i}`,rvStart+plan.t[i],650):{c:'',s:''};return cardH(c,a.c+' flip',a.s)}).join('')
+      :'<div class="slot"></div><div class="slot"></div>';
+    if(d.length)lab=open&&!revealing?'הבנק: '+bjVal(d).t:'הבנק מראה '+bjVal([d[0]]).t;
+    $('board2').classList.add('hide')}
+  else{
+    const nb=h?board.findIndex((c,i)=>!seen.has(`b${h.no}-${i}`)):-1;
+    let cards=board.map((c,i)=>{const a=res&&h.ran&&i>=(h.runFrom||0)&&plan.t[i]!=null?anAbs(`b${h.no}-${i}`,rvStart+plan.t[i],650):an(`b${h.no}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+' flip',a.s)}).join('');
+    // יד שנגמרה בקיפול: מראים מה היה נפתח
+    const ghost=res&&!h.ran&&!Object.keys(res.shown||{}).length&&board.length<5&&DK&&DK.no===h.no?DK.deck.slice(h.dp,h.dp+5-board.length):null;
+    if(ghost){cards+=ghost.map((c,i)=>{const a=an(`g${h.no}-${i}`,1300+i*450,650);return cardH(c,'ghost '+a.c+' flip',a.s)}).join('');lab='👀 מה היה נפתח'}
+    else cards+='<div class="slot"></div>'.repeat(5-board.length);
+    $('board').innerHTML=cards;
+    const b2=h&&h.board2;$('board2').classList.toggle('hide',!b2);
+    if(b2){let base=0;while(base<5&&b2[base]===board[base])base++;lab='לוח 2';
+      $('board2').innerHTML=b2.map((c,i)=>{if(i<base)return cardH(c,'dim');const a=plan.t2&&plan.t2[i]!=null?anAbs(`c${h.no}-${i}`,rvStart+plan.t2[i],650):an(`c${h.no}-${i}`,0,650);return cardH(c,a.c+' flip',a.s)}).join('')}}
+  blab.textContent=lab;blab.classList.toggle('hide',!lab);
   const pot=h?h.pot+h.order.reduce((t,u)=>t+h.ps[u].bet,0):0;
-  $('pot').innerHTML=`<i class="chip"></i>קופה ₪${pot}`;$('pot').classList.toggle('hide',!pot);
+  $('pot').innerHTML=`<i class="chip"></i>${BJ?'על השולחן':'קופה'} ₪${pot}`;$('pot').classList.toggle('hide',!pot);
   $('last').textContent=h&&h.last&&!res?nameOf(h.last.uid)+': '+h.last.text:'';
-  if(res){$('res').classList.remove('hide');$('res').innerHTML=res.byBoard?res.byBoard.map((bb,bi)=>`<div><small>לוח ${bi+1}:</small> `+bb.w.map(w=>`<b>${esc(nameOf(w.uid))}</b> ₪${w.amount}${w.hand?' ('+esc(w.hand)+')':''}`).join(', ')+'</div>').join(''):res.wins.map(w=>`<div><b>${esc(nameOf(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join('')}
+  if(sres){$('res').classList.remove('hide');
+    $('res').innerHTML=sres.bj?(sres.note?`<div>${esc(sres.note)}</div>`:sres.bj.map(o=>`<div><b>${esc(nameOf(o.uid))}</b> ${o.net>0?'+':o.net<0?'−':''}₪${Math.abs(o.net)} <small>· ${esc(o.text)}</small></div>`).join(''))
+      :sres.byBoard?sres.byBoard.map((bb,bi)=>`<div><small>לוח ${bi+1}:</small> `+bb.w.map(w=>`<b>${esc(nameOf(w.uid))}</b> ₪${w.amount}${w.hand?' ('+esc(w.hand)+')':''}`).join(', ')+'</div>').join('')
+      :sres.wins.map(w=>`<div><b>${esc(nameOf(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join('')}
   else $('res').classList.add('hide');
   // היד שלי
   const picking=h&&h.discard&&h.discard[uid];if(!picking)discSel=null;
-  const mine=picking?rawCards(h,uid):myCards(h);let info='';
-  if(mine&&board.length>=3&&!picking)info=`<div class="info">יש לך<b>${esc(handName(bestFor(game,mine,board)))}</b></div>`;
-  $('mine').className='mine k'+k;
-  $('mine').innerHTML=mine?`<div class="cards">${mine.map((c,j)=>{const a=anAbs(`m${h.no}-${j}`,arrive(uid)+150+j*120,650);return cardH(c,a.c+' flip'+(h.ps[uid].folded?' dim':'')+(picking?' pick'+(discSel===j?' sel':''):''),a.s+` data-j="${j}"`)}).join('')}</div>`+info:'';
+  let mine,info='';
+  if(BJ){const hd=h&&h.bj&&h.bj.hands[uid];mine=hd?hd.c:null;
+    if(hd){const v=bjVal(hd.c);info=`<div class="info">יש לך<b>${v.t}${v.t>21?' נשרף':isBJ(hd.c)?' בלאק ג׳ק!':v.soft?' (רך)':''}</b></div>`}
+    else if(h&&h.dealer===uid)info='<div class="info">ביד הזו<b>אתה הבנק 🏦</b></div>'}
+  else{mine=picking?rawCards(h,uid):myCards(h);
+    if(mine&&board.length>=3&&!picking&&!revealing)info=`<div class="info">יש לך<b>${esc(handName(bestFor(game,mine,board)))}</b></div>`}
+  $('mine').className='mine k'+Math.max(2,Math.min(5,mine?mine.length:2));
+  $('mine').innerHTML=(mine?`<div class="cards">${mine.map((c,j)=>{const a=BJ?an(`mj${h.no}-${j}`,j<2?j*150:0,600):anAbs(`m${h.no}-${j}`,arrive(uid)+150+j*120,650);return cardH(c,a.c+' flip'+(h.ps[uid]&&h.ps[uid].folded&&!BJ?' dim':'')+(picking?' pick'+(discSel===j?' sel':''):''),a.s+` data-j="${j}"`)}).join('')}</div>`:'')+info;
   // כפתורים
-  const my=h&&h.ps[uid],myTurn=h&&h.toAct===uid&&!res;
+  const my=h&&h.ps[uid],myTurn=!BJ&&h&&h.toAct===uid&&!res;
   $('acts').classList.toggle('hide',!myTurn);
   let status='';
   if(!h)status='מחכים לחלוקה…';
+  else if(revealing)status='פותחים קלפים… 🥁';
   else if(res&&R.pick&&!R.pick.game&&R.pick.no===h.no+1)status='';
+  else if(BJ&&!res)status=h.phase==='bjplay'&&h.toAct&&h.toAct!==uid?'תור של <b>'+esc(nameOf(h.toAct))+'</b>':'';
   else if(h.discard)status=h.discard[uid]?'':'מחכים שכולם יזרקו קלף…';
   else if(h.phase==='allin')status='';
   else if(res){if(R.paused)status='הפסקה. מי שפתח את החדר ימשיך כשתרצו';else if(fewChips)status='צריך לפחות שני שחקנים עם ז׳יטונים';else status='יד הבאה עוד <b id="cd"></b>'}
   else if(!my)status='תצטרף ביד הבאה';
   else if(my.folded)status='קיפלת. מחכים לסוף היד';
   else if(!myTurn&&h.toAct)status='תור של <b>'+esc(nameOf(h.toAct))+'</b>';
-  if(me&&me.chips===0&&(!my||res))status='נגמרו לך הז׳יטונים';
+  if(me&&me.chips===0&&(!my||res)&&!revealing)status='נגמרו לך הז׳יטונים';
   $('status').innerHTML=status;
   if(myTurn)renderActs(h,my,me);
   let hb='';
-  if(res&&(R.paused||fewChips))hb+='<button id="nextBtn">חלק יד</button>';
-  if(me&&me.chips===0&&(!my||res))hb+=`<button id="rebuyBtn" class="ghost">קנייה חוזרת (₪${st.start})</button>`;
-  if(res&&my&&!res.shown[uid]&&!(h.reveal&&h.reveal[uid]))hb+='<button id="showBtn" class="ghost">🃏 הראה את הקלפים שלי</button>';
-  if(res&&winU.includes(uid)&&!h.taunt)hb+='<button id="tauntBtn">🐑 בלפתי אותך יא כבשששש!</button>';
-  if(st.mode!=='dc'&&!R.dcVote&&me&&!myTurn)hb+='<button id="dcBtn" class="ghost">🎲 להציע דילר צ׳ויס</button>';
+  if(sres&&(R.paused||fewChips))hb+='<button id="nextBtn">חלק יד</button>';
+  if(me&&me.chips===0&&(!my||sres))hb+=`<button id="rebuyBtn" class="ghost">קנייה חוזרת (₪${st.start})</button>`;
+  if(sres&&!BJ&&my&&!sres.shown[uid]&&!(h.reveal&&h.reveal[uid]))hb+='<button id="showBtn" class="ghost">🃏 הראה את הקלפים שלי</button>';
+  if(sres&&winU.includes(uid)&&!h.taunt)hb+='<button id="tauntBtn">🐑 בלפתי אותך יא כבשששש!</button>';
+  if(st.mode!=='dc'&&!R.dcVote&&me&&!myTurn&&!revealing&&!(BJ&&h&&!res))hb+='<button id="dcBtn" class="ghost">🎲 להציע דילר צ׳ויס</button>';
   hb+='<button id="ffBtn" class="ghost hide"></button><button id="fdBtn" class="ghost hide">מישהו לא זורק? לזרוק בשבילו</button>';
   $('hostBar').innerHTML=hb;
   if($('nextBtn'))$('nextBtn').onclick=()=>dealNext(h.no,true);
   if($('rebuyBtn'))$('rebuyBtn').onclick=rebuy;
   if($('dcBtn'))$('dcBtn').onclick=dcPropose;
   $('fdBtn').onclick=forceDiscard;
-  renderVote(h,me);
+  renderVote(h,me,revealing);
   if($('showBtn'))$('showBtn').onclick=()=>endHandAct(h.no,S=>{S.hand.reveal={...(S.hand.reveal||{}),[uid]:true}});
   if($('tauntBtn'))$('tauntBtn').onclick=()=>endHandAct(h.no,S=>{if(!S.hand.taunt&&S.hand.results.wins.some(w=>w.uid===uid))S.hand.taunt=uid});
   // צעקת הבלוף: בגדול על המסך עד היד הבאה
   const tn=$('taunt');
-  if(res&&h.taunt){if(tn.dataset.k!==h.no+h.taunt){tn.dataset.k=h.no+h.taunt;tn.innerHTML=SHEEP+`<b>בלפתי אותך יא כבשששש!</b><span>${esc(nameOf(h.taunt))}</span>`}tn.classList.remove('hide')}
+  if(sres&&h.taunt){if(tn.dataset.k!==h.no+h.taunt){tn.dataset.k=h.no+h.taunt;tn.innerHTML=SHEEP+`<b>בלפתי אותך יא כבשששש!</b><span>${esc(nameOf(h.taunt))}</span>`}tn.classList.remove('hide')}
   else{tn.classList.add('hide');tn.dataset.k=''}
-  // יד הבאה אוטומטית
-  if(res&&!R.paused&&me&&autoFor!==h.no){autoFor=h.no;fewChips=false;autoAt=now+NEXT_MS;setTimeout(()=>dealNext(h.no,false),NEXT_MS+Math.random()*700)}
+  // יד הבאה אוטומטית, אחרי שהקלפים נפתחו
+  if(res&&!R.paused&&me&&autoFor!==h.no){autoFor=h.no;fewChips=false;const wait=Math.max(0,rvEnd-now)+NEXT_MS;autoAt=now+wait;setTimeout(()=>dealNext(h.no,false),wait+Math.random()*700)}
   tick();
 }
-function renderVote(h,me){const v=$('vote');let html='';
-  if(h&&h.discard&&h.discard[uid])html=`<div>בחר קלף אחד <b>לזרוק</b> (לחץ עליו)</div><button id="discBtn" ${discSel==null||acting?'disabled':''}>🗑 לזרוק את הקלף הזה</button>`;
-  else if(h&&h.phase==='allin'&&h.rit){const lv=live(h),inIt=lv.includes(uid),yes=Object.keys(h.rit.yes||{});
+function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
+  const BJ=h&&h.game==='blackjack';
+  if(BJ&&!h.results){
+    const defMax=R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5));
+    if(h.phase==='bjmax'){key='bm'+h.no;
+      html=h.dealer===uid?`<div><b>אתה הבנק! 🏦</b> מה ההימור המקסימלי ביד הזו?</div><div class="row"><input id="bjMaxIn" type="number" inputmode="numeric" min="1" value="${bjMaxVal??defMax}"><button id="bjMaxBtn" style="flex:0 0 auto">קבע</button></div>`
+        :`<div><b>${esc(nameOf(h.dealer))}</b> הבנק, וקובע הימור מקסימלי…</div><button id="bjMaxSkip" class="ghost hide"></button>`}
+    else if(h.phase==='bjbet'&&h.bj.pending[uid]){key='bb'+h.no;const mx=Math.min(h.bj.max,me?me.chips:0),val=Math.min(mx,Math.max(1,bjBetVal??Math.ceil(h.bj.max/2)));bjBetVal=val;
+      html=`<div>הימור מקסימלי <b>₪${h.bj.max}</b>. כמה אתה שם?</div><input type="range" id="bjRange" min="1" max="${mx}" value="${val}" aria-label="סכום ההימור"><div class="row"><button id="bjBetBtn">להמר ₪${val}</button><button id="bjSit" class="ghost">לא משחק ביד הזו</button></div>`}
+    else if(h.phase==='bjbet'){key='bw'+h.no+Object.keys(h.bj.pending).length;html=`<div>מחכים להימורים… (עוד ${Object.keys(h.bj.pending).length})</div><button id="bjBetSkip" class="ghost hide">לדלג על מי שלא הימר</button>`}
+    else if(h.phase==='bjplay'&&h.toAct===uid){const hd=h.bj.hands[uid],vv=bjVal(hd.c);key='bp'+h.no+(h.seq||0);
+      html=`<div>יש לך <b>${vv.t}</b>${vv.soft?' (רך)':''} · הבנק מראה <b>${bjVal([h.bj.dealer[0]]).t}</b></div><div class="row"><button id="bjHit">➕ קלף</button><button id="bjStand" class="ghost">✋ מספיק</button>${bjCanDouble(R,uid)?'<button id="bjDbl" class="ghost">×2 דאבל</button>':''}</div>`}}
+  else if(h&&h.discard&&h.discard[uid]){key='d'+discSel+acting;html=`<div>בחר קלף אחד <b>לזרוק</b> (לחץ עליו)</div><button id="discBtn" ${discSel==null||acting?'disabled':''}>🗑 לזרוק את הקלף הזה</button>`}
+  else if(h&&h.phase==='allin'&&h.rit){const lv=live(h),inIt=lv.includes(uid),yes=Object.keys(h.rit.yes||{});key='r'+JSON.stringify(h.rit);
     if(!h.rit.prop)html=`<div><b>אול־אין!</b> אין יותר הימורים.</div>`+(inIt?`<div class="row">${h.rit.ok?'<button id="ritProp">🔁 להציע לרוץ פעמיים</button>':''}<button id="ritOnce" class="ghost">▶ לפתוח קלפים</button></div>`:'')+'<div class="bl" id="ritCd"></div>';
     else if(inIt&&!h.rit.yes[uid])html=`<div><b>${esc(nameOf(h.rit.prop))}</b> מציע לרוץ פעמיים. מסכים?</div><div class="row"><button id="ritYes">✔ מסכים</button><button id="ritNo" class="ghost">✖ לא, פעם אחת</button></div><div class="bl" id="ritCd"></div>`;
     else html=`<div>מחכים שכולם יסכימו לרוץ פעמיים (${yes.length}/${lv.length})</div><div class="bl" id="ritCd"></div>`}
-  else if(R.pick&&!R.pick.game&&(!h||h.results)&&R.pick.no===(R.handNo||0)+1){
+  else if(!revealing&&R.pick&&!R.pick.game&&(!h||h.results)&&R.pick.no===(R.handNo||0)+1){key='p'+R.pick.no;
     if(R.pick.dealer===uid){html='<div><b>אתה הדילר!</b> תבחר מה משחקים</div><button id="pickOpen">🎲 לבחור משחק</button>';if(pickAuto!==R.pick.no){pickAuto=R.pick.no;openPick()}}
     else html=`<div><b>${esc(nameOf(R.pick.dealer))}</b> הדילר, ובוחר את המשחק הבא…</div><button id="pickSkip" class="ghost hide"></button>`}
-  else if(R.dcVote&&me){const yes=R.seats.filter(s=>R.dcVote.yes[s.uid]).length;
+  else if(R.dcVote&&me){const yes=R.seats.filter(s=>R.dcVote.yes[s.uid]).length;key='v'+yes+!!R.dcVote.yes[uid];
     html=R.dcVote.yes[uid]?`<div>מחכים שכולם יסכימו לדילר צ׳ויס (${yes}/${R.seats.length})</div><button id="dcNo" class="ghost">ביטול ההצעה</button>`
       :`<div><b>${esc(nameOf(R.dcVote.by))}</b> מציע <b>דילר צ׳ויס</b>: בכל יד הדילר בוחר את המשחק. מסכים?</div><div class="row"><button id="dcYes">✔ מסכים</button><button id="dcNo" class="ghost">✖ לא</button></div>`}
-  v.innerHTML=html;v.classList.toggle('hide',!html);
+  // לא לשבור למישהו את ההקלדה או הגרירה באמצע
+  if(key&&v.dataset.k===key&&v.contains(document.activeElement))return;
+  v.dataset.k=key;v.innerHTML=html;v.classList.toggle('hide',!html);
   const on=(id,f)=>{if($(id))$(id).onclick=f};
   on('discBtn',discard);on('ritProp',ritPropose);on('ritOnce',ritOnce);on('ritYes',()=>ritVote(true));on('ritNo',()=>ritVote(false));
-  on('pickOpen',openPick);on('dcYes',()=>dcVote(true));on('dcNo',()=>dcVote(false))}
+  on('pickOpen',openPick);on('dcYes',()=>dcVote(true));on('dcNo',()=>dcVote(false));
+  if($('bjMaxIn'))$('bjMaxIn').oninput=e=>{bjMaxVal=e.target.value};
+  on('bjMaxBtn',()=>{const m=Math.floor(+$('bjMaxIn').value);if(!(m>=1)){toast('הימור מקסימלי לא תקין');return}bjMaxVal=null;
+    safe(withDeck((S,d)=>{const ok=bjSetMax(S,uid,m,d);if(ok)S.settings.bjMax=m;return ok}))});
+  if($('bjRange'))$('bjRange').oninput=e=>{bjBetVal=+e.target.value;$('bjBetBtn').textContent='להמר ₪'+bjBetVal};
+  on('bjBetBtn',()=>{const a=+$('bjRange').value;bjBetVal=null;safe(withDeck((S,d)=>bjBet(S,uid,a,d)))});
+  on('bjSit',()=>safe(withDeck((S,d)=>bjBet(S,uid,0,d))));
+  on('bjBetSkip',()=>safe(withDeck((S,d)=>{const h=S.hand;if(h.phase!=='bjbet')return false;Object.keys(h.bj.pending).forEach(u=>bjBet(S,u,0,d));return true})));
+  on('bjHit',()=>safe(withDeck((S,d)=>bjAct(S,uid,'hit',d))));on('bjStand',()=>safe(withDeck((S,d)=>bjAct(S,uid,'stand',d))));on('bjDbl',()=>safe(withDeck((S,d)=>bjAct(S,uid,'double',d))))}
+
 $('mine').onclick=e=>{const c=e.target.closest('.card.pick');if(!c)return;discSel=+c.dataset.j;render()};
 let pickAuto=null,pickG='holdem';
-function setPick(g){pickG=g;$('pickGames').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));$('pickHint').textContent=HINT[g];$('pickAnteBox').classList.toggle('hide',BLIND_GAMES.includes(g))}
+function setPick(g){pickG=g;$('pickGames').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));$('pickHint').textContent=HINT[g];$('pickAnteBox').classList.toggle('hide',BLIND_GAMES.includes(g));
+  const bj=g==='blackjack';$('pickAnteBox').querySelector('label').textContent=bj?'הימור מקסימלי ביד הזו':'כמה כל אחד שם לפני הקלפים (אנטה)';
+  $('pickAnte').value=bj?(R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5))):(R.settings.ante??1)}
 $('pickGames').innerHTML=Object.entries(GAMES).map(([g,n])=>`<button type="button" data-g="${g}">${n}</button>`).join('');
 $('pickGames').querySelectorAll('button').forEach(b=>b.onclick=()=>setPick(b.dataset.g));
-function openPick(){setPick(R.settings.game||'holdem');$('pickAnte').value=R.settings.ante??1;$('pickOv').classList.remove('hide')}
+function openPick(){setPick(R.settings.game||'holdem');$('pickOv').classList.remove('hide')}
 $('pickClose').onclick=()=>$('pickOv').classList.add('hide');
-$('pickGo').onclick=()=>{const a=Math.floor(+$('pickAnte').value);if(!BLIND_GAMES.includes(pickG)&&!(a>=0)){toast('אנטה לא תקין');return}$('pickOv').classList.add('hide');pickGame(pickG,a)};
+$('pickGo').onclick=()=>{const a=Math.floor(+$('pickAnte').value);if(!BLIND_GAMES.includes(pickG)&&!(a>=(pickG==='blackjack'?1:0))){toast('מספר לא תקין');return}$('pickOv').classList.add('hide');pickGame(pickG,a)};
 function flyDeal(order,k,mi,n,start){
   const tb=$('table'),W=tb.clientWidth,H=tb.clientHeight,cx=W/2,cy=H*.4,now=Date.now();
   for(let r=0;r<k;r++)order.forEach((u,j)=>{
@@ -824,6 +953,10 @@ function tick(){if(!R||R.status!=='playing')return;const h=R.hand,now=Date.now()
     if($('ritCd'))$('ritCd').textContent='נפתח אוטומטית בעוד '+Math.max(0,Math.ceil(left/1000))+' שנ׳';
     if(left<=0&&!tmr[kk+'r']&&R.seats.some(s=>s.uid===uid)){tmr[kk+'r']=1;setTimeout(()=>ritAuto(h.no,!!h.rit.prop),Math.random()*900)}}
   if($('fdBtn'))$('fdBtn').classList.toggle('hide',!(h&&h.discard&&!h.discard[uid]&&T('dd'+h.no)>45000));
+  if(h&&h.game==='blackjack'&&!h.results){
+    if(h.phase==='bjmax'&&$('bjMaxSkip')){const b=$('bjMaxSkip'),can=T('bm'+h.no)>30000,def=R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5));b.classList.toggle('hide',!can);
+      if(can){b.textContent=nameOf(h.dealer)+' לא קובע? מקסימום ₪'+def;b.onclick=()=>safe(withDeck((S,d)=>bjSetMax(S,S.hand.dealer,def,d)))}}
+    if(h.phase==='bjbet'&&$('bjBetSkip'))$('bjBetSkip').classList.toggle('hide',!(T('bb'+h.no)>30000))}
   if(R.pick&&!R.pick.game&&$('pickSkip')){const b=$('pickSkip'),can=T('pk'+R.pick.no)>30000;b.classList.toggle('hide',!can);
     if(can){b.textContent=nameOf(R.pick.dealer)+' לא בוחר? ממשיכים ב'+GAMES[R.settings.game];b.onclick=()=>dealNext(R.hand?R.hand.no:0,true,true)}}
   if(!h||h.results||!h.toAct){turnKey='';return}
@@ -837,7 +970,7 @@ function tick(){if(!R||R.status!=='playing')return;const h=R.hand,now=Date.now()
       clearTimeout(sheepT);sheepT=setTimeout(()=>p.classList.add('hide'),3500)}}
   const ff=$('ffBtn');
   if(ff){const can=age>45000&&h.toAct!==uid&&R.seats.some(s=>s.uid===uid);ff.classList.toggle('hide',!can);
-    if(can){ff.textContent=nameOf(h.toAct)+' לא עונה? קפל בשמו';ff.onclick=()=>foldFor(h.toAct,h.seq||0)}}}
+    if(can){ff.textContent=nameOf(h.toAct)+(h.game==='blackjack'?' לא עונה? מספיק בשבילו':' לא עונה? קפל בשמו');ff.onclick=()=>foldFor(h.toAct,h.seq||0)}}}
 setInterval(tick,400);
 
 /* ---------- צ'אט ---------- */
