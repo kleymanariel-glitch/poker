@@ -419,7 +419,7 @@ function showdown(S,deck){const h=S.hand;
       const sh=Math.floor(amt/w.length);let rem=amt-sh*w.length;
       w.forEach(u=>{bw[u]=(bw[u]||0)+sh+(rem>0?1:0);rem--})}
     Object.entries(bw).forEach(([u,a])=>{wins[u]=(wins[u]||0)+a;if(!names[u])names[u]=handName(sc[u])});
-    byBoard.push(Object.entries(bw).map(([uid,amount])=>({uid,amount,hand:handName(sc[uid])})))});
+    byBoard.push({w:Object.entries(bw).map(([uid,amount])=>({uid,amount,hand:handName(sc[uid])}))})});
   award(S,wins,shown,names);if(boards.length>1)h.results.byBoard=byBoard}
 function award(S,wins,shown,names){const h=S.hand;
   Object.entries(wins).forEach(([u,a])=>{seatOf(S,u).chips+=a});
@@ -719,7 +719,7 @@ function renderGame(){
   const pot=h?h.pot+h.order.reduce((t,u)=>t+h.ps[u].bet,0):0;
   $('pot').innerHTML=`<i class="chip"></i>קופה ₪${pot}`;$('pot').classList.toggle('hide',!pot);
   $('last').textContent=h&&h.last&&!res?nameOf(h.last.uid)+': '+h.last.text:'';
-  if(res){$('res').classList.remove('hide');$('res').innerHTML=res.byBoard?res.byBoard.map((ws,bi)=>`<div><small>לוח ${bi+1}:</small> `+ws.map(w=>`<b>${esc(nameOf(w.uid))}</b> ₪${w.amount}${w.hand?' ('+esc(w.hand)+')':''}`).join(', ')+'</div>').join(''):res.wins.map(w=>`<div><b>${esc(nameOf(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join('')}
+  if(res){$('res').classList.remove('hide');$('res').innerHTML=res.byBoard?res.byBoard.map((bb,bi)=>`<div><small>לוח ${bi+1}:</small> `+bb.w.map(w=>`<b>${esc(nameOf(w.uid))}</b> ₪${w.amount}${w.hand?' ('+esc(w.hand)+')':''}`).join(', ')+'</div>').join(''):res.wins.map(w=>`<div><b>${esc(nameOf(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join('')}
   else $('res').classList.add('hide');
   // היד שלי
   const picking=h&&h.discard&&h.discard[uid];if(!picking)discSel=null;
