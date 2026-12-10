@@ -183,6 +183,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
     <span class="gbadge" id="gBadge"></span>
     <span class="sp"></span>
     <button id="setBtn" class="ghost hide" aria-label="הגדרות משחק">⚙</button>
+    <button id="musicBtn" class="ghost" aria-label="מוזיקה" aria-pressed="false">🎵</button>
     <button id="chatBtn" class="ghost">צ׳אט<span id="unread" class="badge hide"></span></button>
     <button id="inviteBtn" class="ghost">הזמן</button>
   </div>
@@ -253,6 +254,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .mine .card.pick{cursor:pointer;transition:transform .15s,box-shadow .15s}
 .mine .card.sel{transform:translateY(-14px) rotate(-4deg);box-shadow:0 0 0 3px var(--red),0 8px 16px #000a;opacity:.85}
 .res small{color:var(--mute)}
+#musicBtn.off{opacity:.5;text-decoration:line-through}
 </style>
 <div id="bubble" class="bubble hide"></div>
 <div id="chat" class="chat hide" role="dialog" aria-label="צ׳אט השולחן">
@@ -857,6 +859,42 @@ $('quickc').innerHTML=['יד יפה 👏','בלוף! 🤥','כבשששש 🐑','
 $('quickc').querySelectorAll('button').forEach(b=>b.onclick=()=>sendChat(b.textContent));
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(chatOpen)openChat(false);$('setOv').classList.add('hide')}});
 addEventListener('resize',()=>{if(R&&R.status==='playing')renderGame()});
+/* ---------- מוזיקת רקע מקורית: לאונג' ג'אז שנוצר בדפדפן ---------- */
+const MU={ctx:null,on:false,iv:null,t:0,b:0,master:null,noise:null};
+const BPM=94,PROG=[[50,[53,57,60,64]],[43,[53,59,64,69]],[48,[52,55,59,62]],[45,[55,61,65]],[41,[57,60,64,67]],[46,[56,62,65]],[40,[55,59,62,66]],[45,[55,61,64]]];
+const hz=m=>440*Math.pow(2,(m-69)/12);
+function muSetup(c){MU.ctx=c;const comp=c.createDynamicsCompressor();MU.master=c.createGain();MU.master.gain.value=.55;MU.master.connect(comp).connect(c.destination);
+  const len=c.sampleRate*2,buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;MU.noise=buf}
+function tone(t,m,d,type,vol,cut,det){const c=MU.ctx,o=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter();
+  o.type=type;o.frequency.value=hz(m);if(det)o.detune.value=det;f.type='lowpass';f.frequency.value=cut;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0008,t+d);
+  o.connect(f).connect(g).connect(MU.master);o.start(t);o.stop(t+d+.05)}
+function hiss(t,d,vol,type,freq){const c=MU.ctx,src=c.createBufferSource(),g=c.createGain(),f=c.createBiquadFilter();
+  src.buffer=MU.noise;f.type=type;f.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0008,t+d);
+  src.connect(f).connect(g).connect(MU.master);src.start(t,Math.random()*1.5);src.stop(t+d+.02)}
+function chord(t,ch,vol){ch.forEach((n,i)=>{tone(t+i*.008,n,1.5,'triangle',vol,2000,(i%2?6:-6));tone(t+i*.008,n+12,1.1,'sine',vol*.35,3000)})}
+function beatAt(t,b){const beat=60/BPM,bar=Math.floor(b/4)%PROG.length,bi=b%4,[root,ch]=PROG[bar],nx=PROG[(bar+1)%PROG.length][0],off=t+beat*.66;
+  const third=ch.find(n=>[3,4].includes((n-root)%12));
+  const bass=[root,third!=null?root+((third-root)%12):root+4,root+7,nx+(Math.random()<.5?1:-1)][bi];
+  tone(t,bass,beat*.92,'triangle',.42,650);tone(t,bass-12,beat*.6,'sine',.18,300);
+  if(bi===0)chord(t,ch,.06);
+  if(bi===1)chord(off,ch,.05);
+  if(bi===3&&Math.random()<.35)chord(off,ch,.035);
+  hiss(t,.28,.05,'highpass',7500);
+  if(bi===1||bi===3){hiss(off,.14,.035,'highpass',8000);hiss(t,.2,.05,'bandpass',1700)}
+  [t,off].forEach(tt=>{if(Math.random()<.27){const n=ch[Math.floor(Math.random()*ch.length)]+12+(Math.random()<.3?12:0);tone(tt,n,1.2,'sine',.05,5000)}})}
+function muPump(){const c=MU.ctx;while(MU.t<c.currentTime+.3){beatAt(MU.t,MU.b);MU.t+=60/BPM;MU.b++}}
+function musicOn(){try{if(!MU.ctx)muSetup(new (window.AudioContext||window.webkitAudioContext)());
+    MU.ctx.resume();MU.master.gain.cancelScheduledValues(MU.ctx.currentTime);MU.master.gain.setValueAtTime(.55,MU.ctx.currentTime);
+    if(!MU.on){MU.on=true;MU.t=MU.ctx.currentTime+.1;MU.b=0;MU.iv=setInterval(muPump,40)}}catch(e){console.error(e)}
+  musicUI()}
+function musicOff(){MU.on=false;clearInterval(MU.iv);if(MU.ctx){MU.master.gain.setTargetAtTime(0,MU.ctx.currentTime,.08);setTimeout(()=>{if(!MU.on)MU.ctx.suspend()},400)}musicUI()}
+function musicUI(){const b=$('musicBtn');b.classList.toggle('off',!MU.on);b.setAttribute('aria-pressed',MU.on);b.title=MU.on?'לכבות מוזיקה':'להדליק מוזיקה'}
+$('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{musicOn();store.set('pk_music','1')}};
+// הדפדפן מרשה להתחיל צליל רק אחרי לחיצה: מדליקים בלחיצה הראשונה, אלא אם כיבית
+addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
+musicUI();
+if(window.__MUSIC_TEST)window.__mu={MU,muSetup,beatAt,BPM};
 init().catch(e=>{console.error(e);show('home');setConn('err','לא הצלחתי לטעון את Firebase. '+explain(e))});
 }
 </script>
