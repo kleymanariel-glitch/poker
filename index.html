@@ -603,35 +603,37 @@ function enter(){
 /* ---------- הגדרות משחק ---------- */
 function formHTML(p,withStart){return `
   <label>איזה משחק</label>
-  <div class="games" id="${p}Games">${Object.entries(GAMES).map(([g,n])=>`<button type="button" data-g="${g}">${n}</button>`).join('')}</div>
+  <div class="games" id="${p}Games">${p==='l'?'<button type="button" data-g="dc">🎲 דילר צ׳ויס</button>':''}${Object.entries(GAMES).map(([g,n])=>`<button type="button" data-g="${g}">${n}</button>`).join('')}</div>
   <p class="hint" id="${p}Hint"></p>
   ${withStart?`<label for="${p}Start">כמה ז'יטונים כל אחד מקבל (₪)</label><input id="${p}Start" type="number" inputmode="numeric" min="4" value="50">`:''}
   <div class="row">
     <div class="fh"><label for="${p}Sb">בליינד קטן</label><input id="${p}Sb" type="number" inputmode="numeric" min="1" value="1"></div>
-    <div class="fo"><label for="${p}Ante">סכום כניסה ליד (אנטה)</label><input id="${p}Ante" type="number" inputmode="numeric" min="0" value="1"></div>
+    <div class="fo"><label for="${p}Ante">אנטה ליד</label><input id="${p}Ante" type="number" inputmode="numeric" min="0" value="1"></div>
     <div><label for="${p}Bb" id="${p}BbL">בליינד גדול</label><input id="${p}Bb" type="number" inputmode="numeric" min="1" value="2"></div>
   </div>`}
 $('formL').innerHTML=formHTML('l',true);$('formS').innerHTML=formHTML('s',false);
 const formGame={l:'holdem',s:'holdem'};
 function setFormGame(p,g){formGame[p]=g;
   $(p+'Games').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
-  const om=!BLIND_GAMES.includes(g);
-  document.querySelectorAll(`#${p==='l'?'formL':'formS'} .fh`).forEach(e=>e.classList.toggle('hide',om));
-  document.querySelectorAll(`#${p==='l'?'formL':'formS'} .fo`).forEach(e=>e.classList.toggle('hide',!om));
-  $(p+'BbL').textContent=om?'הימור מינימלי':'בליינד גדול';
+  const om=!BLIND_GAMES.includes(g),dcm=g==='dc',box=p==='l'?'formL':'formS';
+  document.querySelectorAll(`#${box} .fh`).forEach(e=>e.classList.toggle('hide',om&&!dcm));
+  document.querySelectorAll(`#${box} .fo`).forEach(e=>e.classList.toggle('hide',!om));
+  $(p+'BbL').textContent=om&&!dcm?'הימור מינימלי':'בליינד גדול';
   const bj=g==='blackjack';$(p+'Bb').parentElement.classList.toggle('hide',bj);if(bj)document.querySelectorAll(`#${p==='l'?'formL':'formS'} .fo`).forEach(e=>e.classList.add('hide'));
   $(p+'Hint').textContent=HINT[g]}
 const HINT={holdem:'2 קלפים לכל אחד, בליינדים ודיבור לפני הפלופ.',
   omaha4:'4 קלפים לכל אחד. כולם שמים אנטה, ומדברים פעם ראשונה אחרי הפלופ. ביד משתמשים בדיוק ב־2 קלפים שלך וב־3 מהשולחן.',
   omaha5:'5 קלפים לכל אחד. כולם שמים אנטה, ומדברים פעם ראשונה אחרי הפלופ. ביד משתמשים בדיוק ב־2 קלפים שלך וב־3 מהשולחן.',
   pine_before:'3 קלפים לכל אחד. לפני שמהמרים כל אחד זורק קלף ונשאר עם 2, ואז ממשיכים כמו הולדם עם בליינדים.',
+  dc:'בכל יד הדילר בוחר איזה משחק משחקים מכל המשחקים. הבליינדים והאנטה כאן הם ברירת המחדל, ובמשחקי אנטה ובבלאק ג׳ק הדילר יכול לשנות את הסכום.',
   pine_after:'כולם שמים אנטה ומקבלים 3 קלפים. הפלופ נפתח מיד, כל אחד זורק קלף ונשאר עם 2, ואז מהמרים כרגיל.',
   blackjack:'הדילר הוא הבנק: בכל יד הוא קובע הימור מקסימלי, כל אחד מהמר נגדו עד הסכום הזה. בלאק ג׳ק משלם 3:2, הבנק עוצר ב־17. הבנק עובר כל יד.'};
 ['l','s'].forEach(p=>$(p+'Games').querySelectorAll('button').forEach(b=>b.onclick=()=>setFormGame(p,b.dataset.g)));
 setFormGame('l','holdem');
 function fillForm(p,st){setFormGame(p,st.game||'holdem');$(p+'Sb').value=st.sb;$(p+'Bb').value=st.bb;$(p+'Ante').value=st.ante??1;if($(p+'Start'))$(p+'Start').value=st.start}
 function readForm(p){const n=id=>Math.floor(+$(p+id).value);
-  const st={game:formGame[p],sb:n('Sb'),bb:n('Bb'),ante:n('Ante')};if($(p+'Start'))st.start=n('Start');
+  const dcm=formGame[p]==='dc',st={game:dcm?'holdem':formGame[p],mode:dcm?'dc':'fixed',sb:n('Sb'),bb:n('Bb'),ante:n('Ante')};if($(p+'Start'))st.start=n('Start');
+  if(dcm&&!(st.sb>=1&&st.sb<=st.bb&&st.ante>=0)){toast('בדוק את המספרים: הבליינד הקטן לא יכול להיות גדול מהגדול');return null}
   if(!(st.bb>=1)||(BLIND_GAMES.includes(st.game)&&!(st.sb>=1&&st.sb<=st.bb))||(!BLIND_GAMES.includes(st.game)&&!(st.ante>=0))){toast('בדוק את המספרים: הבליינד הקטן לא יכול להיות גדול מהגדול');return null}
   if(st.start!==undefined&&!(st.start>=st.bb*2)){toast('הסכום ההתחלתי צריך להיות לפחות פי 2 מהבליינד הגדול');return null}
   return st}
@@ -641,6 +643,8 @@ $('startBtn').onclick=async()=>{const st=readForm('l');if(!st)return;const b=$('
   try{const r=await txn(async t=>{const S=(await t.get(roomRef())).data();if(S.status!=='lobby')return 'ok';
       if(S.seats.length<2)return 'few';
       S.settings=st;S.status='playing';S.seats.forEach(x=>x.chips=st.start);
+      // דילר צ׳ויס מההתחלה: הדילר הראשון בוחר את המשחק, בלי הצבעה
+      if(st.mode==='dc'){S.pick={no:(S.handNo||0)+1,dealer:nextDealer(S),game:null};t.set(roomRef(),S);return 'ok'}
       const deck=dealInto(S);t.set(deckRef(),{no:S.hand.no,deck});t.set(roomRef(),S);return 'ok'});
     if(r==='few')toast('צריך לפחות עוד שחקן אחד')}
   catch(e){toast('לא הצלחתי להתחיל: '+(e.code||e.message))}finally{b.disabled=false}};
@@ -834,7 +838,7 @@ function renderGame(){
   const my=h&&h.ps[uid],myTurn=!BJ&&h&&h.toAct===uid&&!res;
   $('acts').classList.toggle('hide',!myTurn);
   let status='';
-  if(!h)status='מחכים לחלוקה…';
+  if(!h)status=R.pick&&!R.pick.game?'':'מחכים לחלוקה…';
   else if(revealing)status='פותחים קלפים… 🥁';
   else if(res&&R.pick&&!R.pick.game&&R.pick.no===h.no+1)status='';
   else if(BJ&&!res)status=h.phase==='bjplay'&&h.toAct&&h.toAct!==uid?'תור של <b>'+esc(nameOf(h.toAct))+'</b>':'';
