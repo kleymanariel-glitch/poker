@@ -393,18 +393,31 @@ function show(id){['setup','home','lobby','game'].forEach(x=>$(x).classList.togg
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 $('heroCards').innerHTML=['Qd','Kh','As'].map(c=>cardH(c)).join('');
 
-let F,A,D,uid=null,code=null,R=null,DK=null,acting=false;
+let F,AU,A,D,uid=null,code=null,R=null,DK=null,acting=false;
 async function init(){
   if(firebaseConfig.apiKey.startsWith('PASTE')){show('setup');return}
   const B=window.__FB_BASE||'https://www.gstatic.com/firebasejs/10.12.2/';
   const [app,auth,fs]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
-  F=fs;const fa=app.initializeApp(firebaseConfig);D=fs.getFirestore(fa);A=auth.getAuth(fa);
+  F=fs;AU=auth;const fa=app.initializeApp(firebaseConfig);
+  // אייפון וספארי: שמירת התחברות עם גיבויים, וחיבור ל-Firestore שעובד גם כשהדפדפן חוסם חיבור רציף
+  try{A=auth.initializeAuth(fa,{persistence:[auth.indexedDBLocalPersistence,auth.browserLocalPersistence,auth.browserSessionPersistence,auth.inMemoryPersistence].filter(Boolean)})}catch(e){A=auth.getAuth(fa)}
+  const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+  try{D=fs.initializeFirestore(fa,apple?{experimentalForceLongPolling:true}:{experimentalAutoDetectLongPolling:true})}catch(e){D=fs.getFirestore(fa)}
   route();
   auth.onAuthStateChanged(A,u=>{if(u&&!uid){uid=u.uid;setConn('ok','מחובר ✓')}});
-  try{await auth.signInAnonymously(A)}catch(e){console.error(e);setConn('err',explain(e))}
+  signIn();
 }
+async function signIn(){if(uid)return;setConn('','מתחבר לשרת…');
+  for(let i=0;i<3&&!uid;i++){
+    try{await withTimeout(AU.signInAnonymously(A),12000);return}
+    catch(e){console.error(e);
+      if(i===1&&AU.inMemoryPersistence){try{await AU.setPersistence(A,AU.inMemoryPersistence)}catch(_){}}
+      if(i===2||/admin-restricted|operation-not-allowed|configuration-not-found|unauthorized-domain|api-key/.test(e.code||'')){
+        setConn('err',explain(e,true)+'<br><button type="button" id="retryBtn" class="ghost" style="margin-top:8px;min-height:40px">נסה שוב</button>');
+        $('retryBtn').onclick=signIn;return}
+      await new Promise(r=>setTimeout(r,800))}}}
 function setConn(kind,msg){const c=$('conn');c.className='conn '+kind;c.innerHTML=msg}
-function explain(e){const c=(e&&e.code)||(e&&e.message)||'unknown';
+function explain(e,auth){const c=(e&&e.code)||(e&&e.message)||'unknown';
   const m={
     'auth/admin-restricted-operation':'הכניסה האנונימית לא מופעלת. ב-Firebase: Authentication ← Sign-in method ← Anonymous ← Enable ← Save.',
     'auth/operation-not-allowed':'הכניסה האנונימית לא מופעלת. ב-Firebase: Authentication ← Sign-in method ← Anonymous ← Enable ← Save.',
@@ -417,10 +430,11 @@ function explain(e){const c=(e&&e.code)||(e&&e.message)||'unknown';
     'permission-denied':'Firestore חסם את הפעולה. צריך לעדכן את כללי האבטחה ב-Firestore ← Rules ולחצת Publish.',
     'not-found':'לא נמצא מסד נתונים Firestore בפרויקט.',
     'failed-precondition':'מסד הנתונים Firestore לא מוכן. בדוק שהוא נוצר במהדורה Standard.',
-    'timeout':'Firestore לא עונה. בדוק את החיבור לאינטרנט.',
+    'timeout':'השרת לא עונה. בדוק את החיבור לאינטרנט.',
     'unavailable':'Firestore לא זמין כרגע. בדוק את החיבור לאינטרנט ונסה שוב.'};
   const k=Object.keys(m).find(k=>c===k||String(c).endsWith('/'+k)||String(c).includes(k));
-  return (k?m[k]:'שגיאה לא מוכרת. צלם את זה ושלח ל-Claude.')+'<br><code>'+esc(c)+'</code>'}
+  const tip=auth&&/timeout|network|unknown|internal|storage|indexeddb/i.test(c)?'<br>באייפון: נסה לפתוח את הקישור ישירות בספארי (ולא מתוך וואטסאפ), ולכבות "גלישה פרטית" או חוסם פרסומות.':'';
+  return (k?m[k]:'שגיאה לא מוכרת. צלם את זה ושלח ל-Claude.')+tip+'<br><code>'+esc(c)+'</code>'}
 const withTimeout=(p,ms=15000)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),ms))]);
 function route(){
   $('nameIn').value=store.get('pk_name')||'';
