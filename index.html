@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>פוקר עם החברים</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a1f17">
+<link rel="manifest" href="manifest.json">
 <meta name="claude:search" content="משחק פוקר אונליין לכיף עם חברים, טקסס הולדם, אומה 4 ואומה 5, בלי כסף אמיתי. יוצרים חדר, שולחים קישור בווטסאפ, כל אחד בוחר שם ומשחקים סביב שולחן לבד ירוק עם צ'אט.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800;900&display=swap" rel="stylesheet">
@@ -89,6 +94,12 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .games button.on{background:linear-gradient(#f7d06b,var(--gold));color:#24170a}
 .hint{font-size:13px;color:var(--mute);margin:8px 0 0}
 </style>
+<section id="closed" class="closed hide">
+  <h1>החדר נסגר 👋</h1>
+  <p class="sub">תודה על המשחק! ככה זה נגמר:</p>
+  <div id="closedBody"></div>
+  <a href="./" style="display:block;margin-top:22px"><button style="width:100%">לפתוח חדר חדש</button></a>
+</section>
 <section id="lobby" class="wrap hide">
   <p class="sub" style="margin:0">קוד החדר</p>
   <div class="code" id="lobbyCode"></div>
@@ -114,7 +125,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .top .sp{flex:1}
 .top button{min-height:38px;padding:0 11px;font-size:14px}
 .badge{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;padding:0 5px;margin-inline-start:4px}
-.table{position:relative;aspect-ratio:3/3.7;max-height:60vh;margin:52px auto 40px;width:100%;border-radius:46%/40%;
+.table{position:relative;aspect-ratio:3/3.7;max-height:max(260px,calc(100dvh - 380px));margin:52px auto 40px;width:100%;border-radius:46%/40%;
   background:radial-gradient(ellipse at 50% 35%,#1f8a5b,var(--felt) 35%,var(--felt2) 80%);
   box-shadow:0 0 0 12px var(--rail),0 0 0 14px var(--rail2),0 0 0 15px #7a4d2b55,inset 0 0 50px #000a,0 20px 40px #000b}
 .table::before{content:"";position:absolute;inset:6%;border-radius:inherit;border:2px solid #ffffff14}
@@ -183,9 +194,11 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
     <span class="gbadge" id="gBadge"></span>
     <span class="sp"></span>
     <button id="setBtn" class="ghost hide" aria-label="הגדרות משחק">⚙</button>
+    <button id="fsBtn" class="ghost" aria-label="מסך מלא">⛶</button>
+    <button id="ledBtn" class="ghost" aria-label="טבלת כסף">📊</button>
     <button id="musicBtn" class="ghost" aria-label="מוזיקה" aria-pressed="false">🎵</button>
-    <button id="chatBtn" class="ghost">צ׳אט<span id="unread" class="badge hide"></span></button>
-    <button id="inviteBtn" class="ghost">הזמן</button>
+    <button id="chatBtn" class="ghost" aria-label="צ׳אט">💬<span id="unread" class="badge hide"></span></button>
+    <button id="inviteBtn" class="ghost" aria-label="הזמן חברים">➕</button>
   </div>
   <div class="table" id="table">
     <div class="center">
@@ -257,6 +270,40 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .card.ghost{opacity:.62;filter:saturate(.5);outline:2px dashed #ffffffaa;outline-offset:2px}
 #musicBtn.off{opacity:.5;text-decoration:line-through}
 </style>
+<style>
+#game{min-height:100dvh}
+.top{flex-wrap:nowrap;gap:5px}.top .sp{display:none}
+.top .gbadge{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding:3px 8px}
+.top button{min-height:36px;min-width:36px;padding:0 6px;font-size:15px;flex:none}
+.table{margin:46px auto 30px}
+#game:has(#acts:not(.hide)) .mine{min-height:72px}
+#game:has(#acts:not(.hide)) .mine .card{width:46px;height:66px;font-size:19px}
+#game:has(#acts:not(.hide)) .mine.k5 .card{width:40px;height:58px;font-size:16px}
+.quick button{min-height:36px}.raisebox{gap:6px;padding:8px}
+#game:has(#acts:not(.hide)) .table{max-height:max(230px,calc(100dvh - 500px))}
+#game:has(#vote:not(.hide)) .table{max-height:max(240px,calc(100dvh - 450px))}
+@media(min-width:620px){.table{max-height:max(300px,calc(100dvh - 330px))!important}}
+.top button{padding:0 9px}
+.gamePop{position:fixed;left:50%;top:40%;z-index:66;transform:translate(-50%,-50%);text-align:center;pointer-events:none;background:#0c2a1ef0;border:2px solid var(--gold);border-radius:24px;padding:16px 26px;box-shadow:0 20px 60px #000c;animation:pop .45s cubic-bezier(.3,1.6,.5,1) both;width:max-content;max-width:92vw}
+.gamePop span{display:block;color:var(--mute);font-size:16px}
+.gamePop b{display:block;font-size:clamp(34px,11vw,56px);font-weight:900;line-height:1.05;color:var(--gold)}
+.led{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+.led th{color:var(--mute);font-weight:500;font-size:13px;text-align:start;padding:6px 4px;border-bottom:1px solid #ffffff22}
+.led td{padding:8px 4px;border-bottom:1px solid #ffffff12}
+.led td.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.led .up{color:#7fd6a8;font-weight:700}.led .dn{color:#f28b82;font-weight:700}
+.closed{max-width:520px;margin:0 auto;padding:30px 18px}
+.newv{position:fixed;inset-inline:12px;top:10px;z-index:90;background:var(--gold);color:#24170a;border-radius:14px;padding:10px 14px;text-align:center;font-weight:700;box-shadow:0 8px 24px #000a;cursor:pointer;max-width:480px;margin:auto}
+</style>
+<div id="gamePop" class="gamePop hide" aria-live="polite"></div>
+<div id="newV" class="newv hide" role="button">✨ יש גרסה חדשה של המשחק. לחץ כאן לרענון</div>
+<div id="ledOv" class="overlay hide"><div class="sheet" role="dialog" aria-label="טבלת כסף">
+  <h3>📊 כמה כל אחד הכניס<button id="ledClose" class="ghost" aria-label="סגור">×</button></h3>
+  <div id="ledBody"></div><p class="hint" id="appVer"></p></div></div>
+<div id="rbOv" class="overlay hide"><div class="sheet" role="dialog" aria-label="קנייה חוזרת">
+  <h3>קנייה חוזרת<button id="rbClose" class="ghost" aria-label="סגור">×</button></h3>
+  <label for="rbIn">כמה להכניס (₪)</label><input id="rbIn" type="number" inputmode="numeric" min="1">
+  <button id="rbGo" style="width:100%;margin-top:14px">להכניס</button></div></div>
 <div id="bubble" class="bubble hide"></div>
 <div id="chat" class="chat hide" role="dialog" aria-label="צ׳אט השולחן">
   <header>צ׳אט השולחן<button id="chatClose" class="ghost" aria-label="סגור">×</button></header>
@@ -271,6 +318,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
     <div id="formS"></div>
     <button id="setSave" style="width:100%;margin-top:16px">שמור</button>
     <button id="pauseBtn" class="ghost" style="width:100%;margin-top:10px"></button>
+    <button id="closeRoomBtn" class="ghost" style="width:100%;margin-top:10px;border-color:#f28b82;color:#f28b82">🛑 המשחק נגמר: לסגור את החדר</button>
   </div>
 </div>
 <div id="pickOv" class="overlay hide">
@@ -338,7 +386,7 @@ function nextToAct(h,from){const o=h.order,n=o.length,i0=o.indexOf(from);
   return null}
 function put(S,h,u,a){const s=seatOf(S,u),p=h.ps[u];a=Math.max(0,Math.min(a,s.chips));s.chips-=a;p.bet+=a;p.total+=a;if(s.chips===0)p.allin=true;return a}
 function collect(h){h.order.forEach(u=>{h.pot+=h.ps[u].bet;h.ps[u].bet=0})}
-const BLIND_GAMES=['holdem','pine_before'];
+const BLIND_GAMES=['holdem','pine_before'],ANTE_FLOP=['omaha4','omaha5','pine_after'];
 function nextDealer(S){const ids=S.seats.filter(s=>s.chips>0).map(s=>s.uid);if(ids.length<2)return null;
   const all=S.seats.map(s=>s.uid),pd=S.hand&&S.hand.dealer;
   if(pd&&all.includes(pd)){const i0=all.indexOf(pd);for(let k=1;k<=all.length;k++){const u=all[(i0+k)%all.length];if(ids.includes(u))return u}}
@@ -350,10 +398,24 @@ function startHand(S,deck){
   const ps={};ids.forEach(u=>ps[u]={bet:0,total:0,folded:false,allin:false,acted:false});
   S.handNo=(S.handNo||0)+1;
   const game=S.settings.game||'holdem',k=holesN(game);
-  const h={no:S.handNo,game,k,seq:0,dealer,order:ids,ps,board:[],board2:null,pot:0,curBet:0,minRaise:S.settings.bb,phase:'preflop',toAct:null,last:null,results:null,dp:ids.length*k,disc:{},discard:null,rit:null};
+  const h={no:S.handNo,game,k,seq:0,dealer,ante:S.settings.ante||0,order:ids,ps,board:[],board2:null,pot:0,curBet:0,minRaise:S.settings.bb,phase:'preflop',toAct:null,last:null,results:null,dp:ids.length*k,disc:{},discard:null,rit:null};
   S.hand=h;
   const pending=()=>{const o={};ids.forEach(u=>o[u]=true);return o};
   if(game==='blackjack'){bjStart(S,h,deck);return h}
+  if(ANTE_FLOP.includes(game)&&!S.settings.noJoin){h.phase='join';h.join={pending:pending(),in:{}};return h}
+  return dealAnteGame(S,h,deck)}
+// מי שנכנס ליד: רק אחרי שכולם החליטו לוקחים אנטה ומחלקים
+function applyJoin(S,uid,yes,deck){const h=S.hand;
+  if(!h||h.phase!=='join'||!h.join.pending[uid])return false;
+  delete h.join.pending[uid];if(yes)h.join.in[uid]=true;h.seq=(h.seq||0)+1;
+  if(Object.keys(h.join.pending).length)return true;
+  const ids=h.order.filter(u=>h.join.in[u]);h.sat={};h.order.filter(u=>!h.join.in[u]).forEach(u=>h.sat[u]=true);
+  h.join=null;
+  if(ids.length<2){h.order=ids;award(S,{},{},{});h.results.note='לא מספיק שחקנים נכנסו ליד';return true}
+  const ps={};ids.forEach(u=>ps[u]=h.ps[u]);h.ps=ps;h.order=ids;h.dp=ids.length*h.k;h.phase='preflop';
+  dealAnteGame(S,h,deck);return true}
+function dealAnteGame(S,h,deck){const game=h.game,ids=h.order,dealer=h.dealer;
+  const pending=()=>{const o={};ids.forEach(u=>o[u]=true);return o};
   if(BLIND_GAMES.includes(game)){
     h.curBet=S.settings.bb;
     h.sb=ids.length===2?dealer:after(ids,dealer,1);h.bb=after(ids,h.sb,1);
@@ -413,7 +475,9 @@ function showdown(S,deck){const h=S.hand;
   for(const L of levels){let amt=0;h.order.forEach(u=>{amt+=Math.max(0,Math.min(h.ps[u].total,L)-prev)});pots.push({amt,el:live.filter(u=>h.ps[u].total>=L)});prev=L}
   let rest=0;h.order.forEach(u=>{rest+=Math.max(0,h.ps[u].total-prev)});pots[pots.length-1].amt+=rest;
   const pos=u=>(h.order.indexOf(u)-h.order.indexOf(h.dealer)+h.order.length)%h.order.length||h.order.length;
-  const boards=h.board2?[h.board,h.board2]:[h.board],wins={},byBoard=[];
+  const wins={};
+  pots.forEach(p=>{if(p.amt&&p.el.length===1){wins[p.el[0]]=(wins[p.el[0]]||0)+p.amt;h.returned={...(h.returned||{}),[p.el[0]]:((h.returned||{})[p.el[0]]||0)+p.amt};p.amt=0}});
+  const boards=h.board2?[h.board,h.board2]:[h.board],byBoard=[];
   boards.forEach((bd,bi)=>{const sc={},bw={};live.forEach(u=>sc[u]=bestFor(h.game,holes[u],bd));
     for(const p of pots){const amt=boards.length===1?p.amt:(bi===0?Math.ceil(p.amt/2):Math.floor(p.amt/2));if(!amt)continue;let top=null;
       p.el.forEach(u=>{if(!top||cmpS(sc[u],top)>0)top=sc[u]});
@@ -507,7 +571,7 @@ const cardH=(c,cls='',st='')=>c?`<div class="card ${'hd'.includes(c[1])?'r':''} 
 const COLS=['#f2c14e','#7fd6a8','#f28b82','#8ab4f8','#fdd663','#c58af9','#78d9ec','#fcad70','#e8eaed'];
 const SHEEP=`<svg viewBox="0 0 120 90" aria-hidden="true"><g fill="#fff" stroke="#3a3a3a" stroke-width="2.5"><circle cx="40" cy="42" r="17"/><circle cx="60" cy="34" r="18"/><circle cx="80" cy="42" r="17"/><circle cx="50" cy="56" r="17"/><circle cx="72" cy="57" r="16"/><circle cx="33" cy="56" r="13"/></g><g fill="#3a3a3a"><rect x="40" y="66" width="6" height="18" rx="3"/><rect x="54" y="68" width="6" height="18" rx="3"/><rect x="68" y="68" width="6" height="18" rx="3"/><rect x="80" y="64" width="6" height="18" rx="3"/></g><ellipse cx="96" cy="40" rx="15" ry="18" fill="#3a3a3a"/><ellipse cx="85" cy="28" rx="9" ry="5" fill="#3a3a3a" transform="rotate(-25 85 28)"/><ellipse cx="108" cy="27" rx="9" ry="5" fill="#3a3a3a" transform="rotate(25 108 27)"/><circle cx="91" cy="38" r="4.5" fill="#fff"/><circle cx="102" cy="38" r="4.5" fill="#fff"/><circle cx="92" cy="39" r="2" fill="#111"/><circle cx="101" cy="39" r="2" fill="#111"/><ellipse cx="96.5" cy="50" rx="4" ry="2.4" fill="#f6a6b2"/><g fill="#fff" stroke="#3a3a3a" stroke-width="2"><circle cx="90" cy="24" r="6"/><circle cx="100" cy="22" r="6"/></g></svg>`;
 let toastT;function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),3200)}
-function show(id){['setup','home','lobby','game'].forEach(x=>$(x).classList.toggle('hide',x!==id))}
+function show(id){['setup','home','lobby','game','closed'].forEach(x=>$(x).classList.toggle('hide',x!==id))}
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 $('heroCards').innerHTML=['Qd','Kh','As'].map(c=>cardH(c)).join('');
 
@@ -577,7 +641,7 @@ async function join(c){const name=myName();if(!name||!ready())return;
   try{const r=await txn(async t=>{const s=await t.get(roomRef());if(!s.exists())return 'none';const S=s.data();
       const me=S.seats.find(x=>x.uid===uid);
       if(me){if(me.name===name)return 'ok';me.name=name}
-      else{if(S.seats.length>=9)return 'full';S.seats.push({uid,name,chips:S.status==='playing'?S.settings.start:0})}
+      else{if(S.seats.length>=9)return 'full';S.seats.push({uid,name,chips:S.status==='playing'?S.settings.start:0,buy:S.status==='playing'?S.settings.start:0})}
       t.update(roomRef(),{seats:S.seats});return 'ok'});
     if(r==='none')toast('לא מצאתי חדר עם הקוד הזה');else if(r==='full')toast('השולחן מלא (9 שחקנים)');else enter()}
   catch(e){console.error(e);setConn('err','לא הצלחתי להיכנס. '+explain(e))}}
@@ -642,13 +706,13 @@ function dealInto(S){const deck=newDeck(),h=startHand(S,deck);return h?deck:null
 $('startBtn').onclick=async()=>{const st=readForm('l');if(!st)return;const b=$('startBtn');b.disabled=true;
   try{const r=await txn(async t=>{const S=(await t.get(roomRef())).data();if(S.status!=='lobby')return 'ok';
       if(S.seats.length<2)return 'few';
-      S.settings=st;S.status='playing';S.seats.forEach(x=>x.chips=st.start);
+      S.settings=st;S.status='playing';S.seats.forEach(x=>{x.chips=st.start;x.buy=st.start});
       // דילר צ׳ויס מההתחלה: הדילר הראשון בוחר את המשחק, בלי הצבעה
       if(st.mode==='dc'){S.pick={no:(S.handNo||0)+1,dealer:nextDealer(S),game:null};t.set(roomRef(),S);return 'ok'}
       const deck=dealInto(S);t.set(deckRef(),{no:S.hand.no,deck});t.set(roomRef(),S);return 'ok'});
     if(r==='few')toast('צריך לפחות עוד שחקן אחד')}
   catch(e){toast('לא הצלחתי להתחיל: '+(e.code||e.message))}finally{b.disabled=false}};
-$('setBtn').onclick=()=>{fillForm('s',R.settings);$('pauseBtn').textContent=R.paused?'▶ להמשיך לחלק ידיים':'⏸ הפסקה אחרי היד הזאת';$('setOv').classList.remove('hide')};
+$('setBtn').onclick=()=>{fillForm('s',R.settings);closeArm=0;$('closeRoomBtn').textContent='🛑 המשחק נגמר: לסגור את החדר';$('pauseBtn').textContent=R.paused?'▶ להמשיך לחלק ידיים':'⏸ הפסקה אחרי היד הזאת';$('setOv').classList.remove('hide')};
 $('setClose').onclick=()=>$('setOv').classList.add('hide');
 $('setOv').onclick=e=>{if(e.target.id==='setOv')$('setOv').classList.add('hide')};
 $('setSave').onclick=async()=>{const st=readForm('s');if(!st)return;
@@ -707,10 +771,10 @@ async function dealNext(expectNo,manual,force){
 async function endHandAct(no,fn){
   try{await txn(async t=>{const S=(await t.get(roomRef())).data();if(!S.hand||S.hand.no!==no||!S.hand.results)return;fn(S);t.update(roomRef(),{hand:S.hand})})}
   catch(e){toast('לא עבר: '+(e.code||e.message))}}
-async function rebuy(){
+async function rebuy(amt){amt=Math.floor(+amt);if(!(amt>=1&&amt<=1000000)){toast('סכום לא תקין');return}
   try{await txn(async t=>{const S=(await t.get(roomRef())).data(),me=S.seats.find(x=>x.uid===uid),h=S.hand;
       if(!me||me.chips>0||(h&&h.phase!=='showdown'&&h.ps[uid]))return;
-      me.chips=S.settings.start;t.update(roomRef(),{seats:S.seats})});fewChips=false;toast('קיבלת ז׳יטונים חדשים')}
+      me.chips=amt;me.buy=(me.buy??S.settings.start)+amt;t.update(roomRef(),{seats:S.seats})});$('rbOv').classList.add('hide');fewChips=false;toast('קיבלת ז׳יטונים חדשים')}
   catch(e){toast('לא עבר: '+(e.code||e.message))}}
 
 /* ---------- ציור ---------- */
@@ -721,6 +785,7 @@ function anAbs(key,start,dur){const now=Date.now();if(!seen.has(key))seen.set(ke
   return now<start+dur?{c:'anim',s:`style="animation-delay:${start-now}ms"`}:{c:'',s:''}}
 const nameOf=u=>((R&&R.seats.find(s=>s.uid===u))||{}).name||'שחקן';
 function render(){if(!R)return;
+  if(R.status==='closed'){show('closed');$('closedBody').innerHTML=ledgerHTML();['setOv','ledOv','rbOv','pickOv','chat'].forEach(x=>$(x).classList.add('hide'));return}
   if(R.status==='lobby'){show('lobby');renderLobby();return}
   show('game');renderGame()}
 function renderLobby(){const isHost=R.host===uid;
@@ -747,7 +812,7 @@ function renderGame(){
   $('gCode').textContent=R.code;$('setBtn').classList.toggle('hide',!isHost);
   const st=R.settings,game=h?h.game||'holdem':st.game,BJ=game==='blackjack';
   const stake=BJ?(h&&h.bj&&h.bj.max?`מקסימום ₪${h.bj.max}`:'הדילר הוא הבנק'):BLIND_GAMES.includes(game)?`בליינדים ${st.sb}/${st.bb}`:`אנטה ${st.ante}`,dc=st.mode==='dc';
-  $('gBadge').innerHTML=(dc?'🎲 דילר צ׳ויס · ':'')+`${esc(GAMES[game])} · <small>${esc(stake)}</small>`+(h&&!dc&&st.game!==game?` · הבא: ${esc(GAMES[st.game])}`:'');
+  $('gBadge').title=dc?'דילר צ׳ויס':'';$('gBadge').innerHTML=(dc?'🎲 ':'')+`${esc(GAMES[game])} · <small>${esc(stake)}</small>`+(h&&!dc&&st.game!==game?` · הבא: ${esc(GAMES[st.game])}`:'');
   const n=R.seats.length,mi=Math.max(0,R.seats.findIndex(s=>s.uid===uid));
   const res=h&&h.results,k=h?h.k??2:2;
   // פתיחה איטית: התוצאה מופיעה רק אחרי שכל הקלפים נפתחו
@@ -757,7 +822,7 @@ function renderGame(){
   if(revealing&&rvTimer!==h.no){rvTimer=h.no;setTimeout(render,rvEnd-now+40)}
   const sres=revealing?null:res,winU=sres?sres.wins.map(w=>w.uid):[];
   // חלוקה חדשה: קלפים עפים מהמרכז
-  const fresh=h&&lastDealt!==h.no&&(lastDealt!==null||(h.seq||0)===0);
+  const fresh=h&&h.phase!=='join'&&lastDealt!==h.no&&(lastDealt!==null||(h.seq||0)===0);
   const order=h?h.order.slice():[];
   if(h){const di=order.indexOf(h.dealer);order.push(...order.splice(0,di+1))}
   const STEP=70,FLY=420,dealStart=h?(seen.get('deal'+h.no)??(fresh?now:0)):0;
@@ -775,9 +840,9 @@ function renderGame(){
     else{
       shown=res?(res.shown[s.uid]||(h.reveal&&h.reveal[s.uid]&&cardsOf(h,s.uid))):(h&&h.phase==='allin'&&p&&!p.folded?cardsOf(h,s.uid):null);
       if(shown)mini=shown.map((c,j)=>{const a=an(`s${h.no}${s.uid}${j}`,j*110,600);return cardH(c,(winU.includes(s.uid)?'win ':'')+a.c+' flip',a.s)}).join('');
-      else if(p&&!p.folded&&s.uid!==uid&&!res){const a=anAbs(`d${h.no}${s.uid}`,arrive(s.uid),300);mini=Array.from({length:h.disc&&h.disc[s.uid]!=null?k-1:k},()=>cardH(null,a.c+' fade',a.s)).join('')}
+      else if(p&&!p.folded&&s.uid!==uid&&!res&&h.phase!=='join'){const a=anAbs(`d${h.no}${s.uid}`,arrive(s.uid),300);mini=Array.from({length:h.disc&&h.disc[s.uid]!=null?k-1:k},()=>cardH(null,a.c+' fade',a.s)).join('')}
       const w0=sres&&sres.wins.find(w=>w.uid===s.uid);
-      stt=!p?(s.chips===0?'נגמרו הז׳יטונים':'ייכנס ביד הבאה'):p.folded?'קיפל':h.discard&&h.discard[s.uid]?'בוחר קלף לזריקה…':p.allin&&!res?'אול־אין':(w0&&w0.hand?esc(w0.hand):shown&&h.board.length>=3&&!revealing?esc(handName(bestFor(game,shown,h.board))):'')}
+      stt=h&&h.phase==='join'?(h.join.pending[s.uid]?'מחליט…':h.join.in[s.uid]?'בפנים ✔':''):!p?(s.chips===0?'נגמרו הז׳יטונים':h&&h.sat&&h.sat[s.uid]?'דילג על היד':'ייכנס ביד הבאה'):p.folded?'קיפל':h.discard&&h.discard[s.uid]?'בוחר קלף לזריקה…':p.allin&&!res?'אול־אין':(w0&&w0.hand?esc(w0.hand):shown&&h.board.length>=3&&!revealing?esc(handName(bestFor(game,shown,h.board))):'')}
     const win=sres&&sres.wins.find(w=>w.uid===s.uid),bjr=BJ&&revealing&&res.bj?res.bj.find(o=>o.uid===s.uid):null,pend=revealing?(BJ?(bjr?bjr.back||0:0):((res.wins.find(w=>w.uid===s.uid)||{}).amount||0)):0,betShow=p?(p.bet||(bjr&&bjr.bet)||0):0;
     const by=y>55,wa=win?an(`w${h.no}${s.uid}`,0,2400):null;
     html+=`<div class="seat ${turn?'turn':''} ${p&&p.folded?'fold':''} ${win?'won':''}" data-u="${esc(s.uid)}" style="right:${x}%;top:${y}%">
@@ -794,7 +859,7 @@ function renderGame(){
   $('table').insertAdjacentHTML('beforeend',html);
   if(fresh){lastDealt=h.no;if(k)flyDeal(order,k,mi,n,dealStart)}
   else if(h&&lastDealt!==h.no)lastDealt=h.no;
-  if(h&&lastGame!==null&&lastGame!==game&&fresh)toast('מתחילים '+GAMES[game]+'!');
+  if(h&&popFor!==h.no&&(h.seq||0)===0&&(st.mode==='dc'||(lastGame!==null&&lastGame!==game))){popFor=h.no;gamePop(st.mode==='dc'?nameOf(h.dealer)+' בחר:':'משחקים עכשיו',GAMES[game])}
   if(h)lastGame=game;
   // הלוח (או הקלפים של הבנק בבלאק ג'ק)
   const board=h?h.board:[],blab=$('blab');let lab='';
@@ -808,7 +873,7 @@ function renderGame(){
     const nb=h?board.findIndex((c,i)=>!seen.has(`b${h.no}-${i}`)):-1;
     let cards=board.map((c,i)=>{const a=res&&h.ran&&i>=(h.runFrom||0)&&plan.t[i]!=null?anAbs(`b${h.no}-${i}`,rvStart+plan.t[i],650):an(`b${h.no}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+' flip',a.s)}).join('');
     // יד שנגמרה בקיפול: מראים מה היה נפתח
-    const ghost=res&&!h.ran&&!Object.keys(res.shown||{}).length&&board.length<5&&DK&&DK.no===h.no?DK.deck.slice(h.dp,h.dp+5-board.length):null;
+    const ghost=res&&!res.note&&!h.ran&&!Object.keys(res.shown||{}).length&&board.length<5&&DK&&DK.no===h.no?DK.deck.slice(h.dp,h.dp+5-board.length):null;
     if(ghost){cards+=ghost.map((c,i)=>{const a=an(`g${h.no}-${i}`,1300+i*450,650);return cardH(c,'ghost '+a.c+' flip',a.s)}).join('');lab='👀 מה היה נפתח'}
     else cards+='<div class="slot"></div>'.repeat(5-board.length);
     $('board').innerHTML=cards;
@@ -820,9 +885,9 @@ function renderGame(){
   $('pot').innerHTML=`<i class="chip"></i>${BJ?'על השולחן':'קופה'} ₪${pot}`;$('pot').classList.toggle('hide',!pot);
   $('last').textContent=h&&h.last&&!res?nameOf(h.last.uid)+': '+h.last.text:'';
   if(sres){$('res').classList.remove('hide');
-    $('res').innerHTML=sres.bj?(sres.note?`<div>${esc(sres.note)}</div>`:sres.bj.map(o=>`<div><b>${esc(nameOf(o.uid))}</b> ${o.net>0?'+':o.net<0?'−':''}₪${Math.abs(o.net)} <small>· ${esc(o.text)}</small></div>`).join(''))
+    $('res').innerHTML=(sres.bj?(sres.note?`<div>${esc(sres.note)}</div>`:sres.bj.map(o=>`<div><b>${esc(nameOf(o.uid))}</b> ${o.net>0?'+':o.net<0?'−':''}₪${Math.abs(o.net)} <small>· ${esc(o.text)}</small></div>`).join(''))
       :sres.byBoard?sres.byBoard.map((bb,bi)=>`<div><small>לוח ${bi+1}:</small> `+bb.w.map(w=>`<b>${esc(nameOf(w.uid))}</b> ₪${w.amount}${w.hand?' ('+esc(w.hand)+')':''}`).join(', ')+'</div>').join('')
-      :sres.wins.map(w=>`<div><b>${esc(nameOf(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join('')}
+      :sres.note?`<div>${esc(sres.note)}</div>`:sres.wins.map(w=>`<div><b>${esc(nameOf(w.uid))}</b> לוקח ₪${w.amount}${w.hand?' עם '+esc(w.hand):''}</div>`).join(''))+(h.returned?Object.entries(h.returned).map(([u,a])=>`<div><small>הוחזר ל${esc(nameOf(u))} ₪${a} שאף אחד לא השווה</small></div>`).join(''):'')}
   else $('res').classList.add('hide');
   // היד שלי
   const picking=h&&h.discard&&h.discard[uid];if(!picking)discSel=null;
@@ -830,7 +895,7 @@ function renderGame(){
   if(BJ){const hd=h&&h.bj&&h.bj.hands[uid];mine=hd?hd.c:null;
     if(hd){const v=bjVal(hd.c);info=`<div class="info">יש לך<b>${v.t}${v.t>21?' נשרף':isBJ(hd.c)?' בלאק ג׳ק!':v.soft?' (רך)':''}</b></div>`}
     else if(h&&h.dealer===uid)info='<div class="info">ביד הזו<b>אתה הבנק 🏦</b></div>'}
-  else{mine=picking?rawCards(h,uid):myCards(h);
+  else{mine=h&&h.phase==='join'?null:picking?rawCards(h,uid):myCards(h);
     if(mine&&board.length>=3&&!picking&&!revealing)info=`<div class="info">יש לך<b>${esc(handName(bestFor(game,mine,board)))}</b></div>`}
   $('mine').className='mine k'+Math.max(2,Math.min(5,mine?mine.length:2));
   $('mine').innerHTML=(mine?`<div class="cards">${mine.map((c,j)=>{const a=BJ?an(`mj${h.no}-${j}`,j<2?j*150:0,600):anAbs(`m${h.no}-${j}`,arrive(uid)+150+j*120,650);return cardH(c,a.c+' flip'+(h.ps[uid]&&h.ps[uid].folded&&!BJ?' dim':'')+(picking?' pick'+(discSel===j?' sel':''):''),a.s+` data-j="${j}"`)}).join('')}</div>`:'')+info;
@@ -853,14 +918,14 @@ function renderGame(){
   if(myTurn)renderActs(h,my,me);
   let hb='';
   if(sres&&(R.paused||fewChips))hb+='<button id="nextBtn">חלק יד</button>';
-  if(me&&me.chips===0&&(!my||sres))hb+=`<button id="rebuyBtn" class="ghost">קנייה חוזרת (₪${st.start})</button>`;
+  if(me&&me.chips===0&&(!my||sres))hb+=`<button id="rebuyBtn" class="ghost">💰 קנייה חוזרת</button>`;
   if(sres&&!BJ&&my&&!sres.shown[uid]&&!(h.reveal&&h.reveal[uid]))hb+='<button id="showBtn" class="ghost">🃏 הראה את הקלפים שלי</button>';
   if(sres&&winU.includes(uid)&&!h.taunt)hb+='<button id="tauntBtn">🐑 בלפתי אותך יא כבשששש!</button>';
   if(st.mode!=='dc'&&!R.dcVote&&me&&!myTurn&&!revealing&&!(BJ&&h&&!res))hb+='<button id="dcBtn" class="ghost">🎲 להציע דילר צ׳ויס</button>';
   hb+='<button id="ffBtn" class="ghost hide"></button><button id="fdBtn" class="ghost hide">מישהו לא זורק? לזרוק בשבילו</button>';
   $('hostBar').innerHTML=hb;
   if($('nextBtn'))$('nextBtn').onclick=()=>dealNext(h.no,true);
-  if($('rebuyBtn'))$('rebuyBtn').onclick=rebuy;
+  if($('rebuyBtn'))$('rebuyBtn').onclick=()=>{$('rbIn').value=st.start;$('rbOv').classList.remove('hide');$('rbIn').focus()};
   if($('dcBtn'))$('dcBtn').onclick=dcPropose;
   $('fdBtn').onclick=forceDiscard;
   renderVote(h,me,revealing);
@@ -876,14 +941,17 @@ function renderGame(){
 }
 function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
   const BJ=h&&h.game==='blackjack';
-  if(BJ&&!h.results){
+  if(h&&h.phase==='join'){const np=Object.keys(h.join.pending).length;
+    if(h.join.pending[uid]){key='j'+h.no;html=`<div><b>${esc(GAMES[h.game])}</b> · אנטה <b>₪${h.ante}</b>. נכנס ליד?</div><div class="row"><button id="joinYes">✔ אני בפנים</button><button id="joinNo" class="ghost">✖ מדלג על היד</button></div>`}
+    else{key='jw'+h.no+np;html=`<div>מחכים שכולם יחליטו אם נכנסים (עוד ${np})</div><button id="joinSkip" class="ghost hide">להתחיל עם מי שבפנים</button>`}}
+  else if(BJ&&!h.results){
     const defMax=R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5));
     if(h.phase==='bjmax'){key='bm'+h.no;
       html=h.dealer===uid?`<div><b>אתה הבנק! 🏦</b> מה ההימור המקסימלי ביד הזו?</div><div class="row"><input id="bjMaxIn" type="number" inputmode="numeric" min="1" value="${bjMaxVal??defMax}"><button id="bjMaxBtn" style="flex:0 0 auto">קבע</button></div>`
         :`<div><b>${esc(nameOf(h.dealer))}</b> הבנק, וקובע הימור מקסימלי…</div><button id="bjMaxSkip" class="ghost hide"></button>`}
     else if(h.phase==='bjbet'&&h.bj.pending[uid]){key='bb'+h.no;const mx=Math.min(h.bj.max,me?me.chips:0),val=Math.min(mx,Math.max(1,bjBetVal??Math.ceil(h.bj.max/2)));bjBetVal=val;
-      html=`<div>הימור מקסימלי <b>₪${h.bj.max}</b>. כמה אתה שם?</div><input type="range" id="bjRange" min="1" max="${mx}" value="${val}" aria-label="סכום ההימור"><div class="row"><button id="bjBetBtn">להמר ₪${val}</button><button id="bjSit" class="ghost">לא משחק ביד הזו</button></div>`}
-    else if(h.phase==='bjbet'){key='bw'+h.no+Object.keys(h.bj.pending).length;html=`<div>מחכים להימורים… (עוד ${Object.keys(h.bj.pending).length})</div><button id="bjBetSkip" class="ghost hide">לדלג על מי שלא הימר</button>`}
+      html=`<div>הימור מקסימלי <b>₪${h.bj.max}</b>. כמה אתה שם?</div><input type="range" id="bjRange" min="1" max="${mx}" value="${val}" aria-label="סכום ההימור"><button id="bjBetBtn">להמר ₪${val}</button>`}
+    else if(h.phase==='bjbet'){key='bw'+h.no+Object.keys(h.bj.pending).length;html=`<div>${h.dealer===uid?'<b>אתה הבנק 🏦</b> וכולם משחקים נגדך. ':''}מחכים להימורים… (עוד ${Object.keys(h.bj.pending).length})</div><button id="bjBetSkip" class="ghost hide">להמר ₪1 בשביל מי שלא הימר</button>`}
     else if(h.phase==='bjplay'&&h.toAct===uid){const hd=h.bj.hands[uid],vv=bjVal(hd.c);key='bp'+h.no+(h.seq||0);
       html=`<div>יש לך <b>${vv.t}</b>${vv.soft?' (רך)':''} · הבנק מראה <b>${bjVal([h.bj.dealer[0]]).t}</b></div><div class="row"><button id="bjHit">➕ קלף</button><button id="bjStand" class="ghost">✋ מספיק</button>${bjCanDouble(R,uid)?'<button id="bjDbl" class="ghost">×2 דאבל</button>':''}</div>`}}
   else if(h&&h.discard&&h.discard[uid]){key='d'+discSel+acting;html=`<div>בחר קלף אחד <b>לזרוק</b> (לחץ עליו)</div><button id="discBtn" ${discSel==null||acting?'disabled':''}>🗑 לזרוק את הקלף הזה</button>`}
@@ -908,8 +976,9 @@ function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
     safe(withDeck((S,d)=>{const ok=bjSetMax(S,uid,m,d);if(ok)S.settings.bjMax=m;return ok}))});
   if($('bjRange'))$('bjRange').oninput=e=>{bjBetVal=+e.target.value;$('bjBetBtn').textContent='להמר ₪'+bjBetVal};
   on('bjBetBtn',()=>{const a=+$('bjRange').value;bjBetVal=null;safe(withDeck((S,d)=>bjBet(S,uid,a,d)))});
-  on('bjSit',()=>safe(withDeck((S,d)=>bjBet(S,uid,0,d))));
-  on('bjBetSkip',()=>safe(withDeck((S,d)=>{const h=S.hand;if(h.phase!=='bjbet')return false;Object.keys(h.bj.pending).forEach(u=>bjBet(S,u,0,d));return true})));
+  on('bjBetSkip',()=>safe(withDeck((S,d)=>{const h=S.hand;if(h.phase!=='bjbet')return false;Object.keys(h.bj.pending).forEach(u=>bjBet(S,u,1,d));return true})));
+  on('joinYes',()=>safe(withDeck((S,d)=>applyJoin(S,uid,true,d))));on('joinNo',()=>safe(withDeck((S,d)=>applyJoin(S,uid,false,d))));
+  on('joinSkip',()=>safe(withDeck((S,d)=>{const h=S.hand;if(h.phase!=='join')return false;Object.keys(h.join.pending).forEach(u=>applyJoin(S,u,false,d));return true})));
   on('bjHit',()=>safe(withDeck((S,d)=>bjAct(S,uid,'hit',d))));on('bjStand',()=>safe(withDeck((S,d)=>bjAct(S,uid,'stand',d))));on('bjDbl',()=>safe(withDeck((S,d)=>bjAct(S,uid,'double',d))))}
 
 $('mine').onclick=e=>{const c=e.target.closest('.card.pick');if(!c)return;discSel=+c.dataset.j;render()};
@@ -953,7 +1022,7 @@ let sheepT;const tmr={};
 function tick(){if(!R||R.status!=='playing')return;const h=R.hand,now=Date.now();
   if(h&&h.results&&$('cd'))$('cd').textContent=Math.max(0,Math.ceil((autoAt-now)/1000))+' שנ׳';
   const T=k=>{if(!tmr[k])tmr[k]=now;return now-tmr[k]};
-  if(h&&h.phase==='allin'&&h.rit){const kk='ai'+h.no+(h.rit.prop?'p':''),left=(h.rit.prop?25000:12000)-T(kk);
+  if(h&&h.phase==='allin'&&h.rit){const kk='ai'+h.no+(h.rit.prop?'p':''),left=(h.rit.prop?40000:20000)-T(kk);
     if($('ritCd'))$('ritCd').textContent='נפתח אוטומטית בעוד '+Math.max(0,Math.ceil(left/1000))+' שנ׳';
     if(left<=0&&!tmr[kk+'r']&&R.seats.some(s=>s.uid===uid)){tmr[kk+'r']=1;setTimeout(()=>ritAuto(h.no,!!h.rit.prop),Math.random()*900)}}
   if($('fdBtn'))$('fdBtn').classList.toggle('hide',!(h&&h.discard&&!h.discard[uid]&&T('dd'+h.no)>45000));
@@ -961,6 +1030,7 @@ function tick(){if(!R||R.status!=='playing')return;const h=R.hand,now=Date.now()
     if(h.phase==='bjmax'&&$('bjMaxSkip')){const b=$('bjMaxSkip'),can=T('bm'+h.no)>30000,def=R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5));b.classList.toggle('hide',!can);
       if(can){b.textContent=nameOf(h.dealer)+' לא קובע? מקסימום ₪'+def;b.onclick=()=>safe(withDeck((S,d)=>bjSetMax(S,S.hand.dealer,def,d)))}}
     if(h.phase==='bjbet'&&$('bjBetSkip'))$('bjBetSkip').classList.toggle('hide',!(T('bb'+h.no)>30000))}
+  if(h&&h.phase==='join'&&$('joinSkip'))$('joinSkip').classList.toggle('hide',!(T('jn'+h.no)>20000));
   if(R.pick&&!R.pick.game&&$('pickSkip')){const b=$('pickSkip'),can=T('pk'+R.pick.no)>30000;b.classList.toggle('hide',!can);
     if(can){b.textContent=nameOf(R.pick.dealer)+' לא בוחר? ממשיכים ב'+GAMES[R.settings.game];b.onclick=()=>dealNext(R.hand?R.hand.no:0,true,true)}}
   if(!h||h.results||!h.toAct){turnKey='';return}
@@ -1031,6 +1101,31 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 // הדפדפן מרשה להתחיל צליל רק אחרי לחיצה: מדליקים בלחיצה הראשונה, אלא אם כיבית
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
+/* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
+const APP_V='2026-12-10.8';
+let popFor=null,popT;
+function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
+$('fsBtn').onclick=async()=>{const d=document,el=d.documentElement;
+  try{if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d)}
+    else if(el.requestFullscreen||el.webkitRequestFullscreen){await (el.requestFullscreen||el.webkitRequestFullscreen).call(el,{navigationUI:'hide'})}
+    else toast('באייפון: לחץ על "שתף" ← "הוסף למסך הבית", ומשם המשחק נפתח על כל המסך')}
+  catch(e){toast('באייפון: לחץ על "שתף" ← "הוסף למסך הבית", ומשם המשחק נפתח על כל המסך')}};
+function ledgerHTML(){if(!R)return'';const h=R.hand,st=R.settings;
+  const rows=R.seats.map(s=>{const p=h&&!h.results&&h.ps&&h.ps[s.uid],inPlay=p?(h.game==='blackjack'?p.bet:p.total):0,buy=s.buy??st.start,now=s.chips+inPlay;return{n:s.name,buy,now,d:now-buy}}).sort((a,b)=>b.d-a.d);
+  return `<table class="led"><thead><tr><th>שחקן</th><th class="n">הכניס</th><th class="n">יש עכשיו</th><th class="n">רווח/הפסד</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.n)}</td><td class="n">₪${r.buy}</td><td class="n">₪${r.now}</td><td class="n ${r.d>0?'up':r.d<0?'dn':''}">${r.d>0?'+':r.d<0?'−':''}₪${Math.abs(r.d)}</td></tr>`).join('')}</tbody></table>`}
+$('ledBtn').onclick=()=>{$('ledBody').innerHTML=ledgerHTML();$('appVer').textContent='גרסה '+APP_V;$('ledOv').classList.remove('hide')};
+$('ledClose').onclick=()=>$('ledOv').classList.add('hide');$('rbClose').onclick=()=>$('rbOv').classList.add('hide');
+['ledOv','rbOv'].forEach(id=>$(id).onclick=e=>{if(e.target.id===id)$(id).classList.add('hide')});
+$('rbGo').onclick=()=>rebuy($('rbIn').value);
+let closeArm=0;
+$('closeRoomBtn').onclick=async()=>{const b=$('closeRoomBtn');
+  if(Date.now()-closeArm>4000){closeArm=Date.now();b.textContent='בטוח? לחץ שוב כדי לסגור לכולם';return}
+  try{await withTimeout(F.updateDoc(roomRef(),{status:'closed',closedAt:Date.now()}));$('setOv').classList.add('hide')}catch(e){toast('לא הצלחתי לסגור: '+(e.code||e.message))}};
+// בודק כל דקה אם עלתה גרסה חדשה, כדי שאף אחד לא ישחק עם קוד ישן
+async function checkVersion(){try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});const t=await r.text(),m=t.match(/APP_V='([^']+)'/);
+  if(m&&m[1]!==APP_V)$('newV').classList.remove('hide')}catch(e){}}
+$('newV').onclick=()=>location.reload();
+setInterval(checkVersion,60000);setTimeout(checkVersion,5000);
 if(window.__MUSIC_TEST)window.__mu={MU,muSetup,beatAt,BPM};
 init().catch(e=>{console.error(e);show('home');setConn('err','לא הצלחתי לטעון את Firebase. '+explain(e))});
 }
