@@ -600,11 +600,12 @@ async function init(){
   const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
   try{D=fs.initializeFirestore(fa,apple?{experimentalForceLongPolling:true}:{experimentalAutoDetectLongPolling:true})}catch(e){D=fs.getFirestore(fa)}
   route();
-  auth.onAuthStateChanged(A,u=>{if(u&&!uid){uid=u.uid;setConn('ok','מחובר ✓')}});
+  auth.onAuthStateChanged(A,u=>{if(u&&(!uid||!code)){uid=u.uid;setConn('ok','מחובר ✓')}});
   signIn();
 }
 async function signIn(){if(uid)return;setConn('','מתחבר לשרת…');
   for(let i=0;i<3&&!uid;i++){
+    if(A.currentUser){uid=A.currentUser.uid;setConn('ok','מחובר ✓');return}
     try{await withTimeout(AU.signInAnonymously(A),12000);return}
     catch(e){console.error(e);
       if(i===1&&AU.inMemoryPersistence){try{await AU.setPersistence(A,AU.inMemoryPersistence)}catch(_){}}
@@ -640,26 +641,31 @@ function route(){
 }
 const roomRef=()=>F.doc(D,'rooms',code);
 const deckRef=()=>F.doc(D,'rooms',code,'deck','cur');
-function ready(){if(uid)return true;const c=$('conn');if(!c.classList.contains('err'))setConn('err','עדיין לא מחובר לשרת. חכה כמה שניות ונסה שוב.');c.scrollIntoView({block:'center'});return false}
+function ready(){if(A&&A.currentUser)uid=A.currentUser.uid;if(uid)return true;const c=$('conn');if(!c.classList.contains('err'))setConn('err','עדיין לא מחובר לשרת. חכה כמה שניות ונסה שוב.');c.scrollIntoView({block:'center'});return false}
 function myName(){const n=$('nameIn').value.trim().slice(0,16);if(!n){toast('קודם תבחר שם');$('nameIn').focus();return null}store.set('pk_name',n);return n}
 const genCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(5);crypto.getRandomValues(r);return[...r].map(x=>a[x%a.length]).join('')};
 const txn=fn=>withTimeout(F.runTransaction(D,fn));
 
 $('createBtn').onclick=async()=>{const name=myName();if(!name||!ready())return;const b=$('createBtn');b.disabled=true;b.textContent='יוצר חדר…';
-  try{code=genCode();
-    await withTimeout(F.setDoc(roomRef(),{host:uid,code,status:'lobby',paused:false,settings:{game:'holdem',start:50,sb:1,bb:2,ante:1},seats:[{uid,name,chips:0}],hand:null,handNo:0,created:Date.now()}));
+  try{for(let tryN=0;;tryN++){code=genCode();
+      try{await withTimeout(F.setDoc(roomRef(),{host:uid,code,status:'lobby',paused:false,settings:{game:'holdem',start:50,sb:1,bb:2,ante:1},seats:[{uid,name,chips:0}],hand:null,handNo:0,created:Date.now()}));break}
+      catch(e){if(tryN>0||!/permission/.test(e.code||''))throw e;await freshAuth()}}
     enter()}
-  catch(e){console.error(e);setConn('err','לא הצלחתי ליצור חדר. '+explain(e))}finally{b.disabled=false;b.textContent='צור חדר חדש'}};
+  catch(e){console.error(e);setConn('err','לא הצלחתי ליצור חדר. '+explain(e)+authInfo())}finally{b.disabled=false;b.textContent='צור חדר חדש'}};
+// אם ההתחברות התחלפה או פגה: מרעננים ומעדכנים את המזהה
+async function freshAuth(){try{if(!A.currentUser)await withTimeout(AU.signInAnonymously(A),12000);await A.currentUser.getIdToken(true);uid=A.currentUser.uid}catch(e){console.error(e)}}
+const authInfo=()=>`<br><code>id ${esc(String(uid||'-').slice(0,6))}/${esc(String(A&&A.currentUser?A.currentUser.uid:'-').slice(0,6))}</code>`;
 async function join(c){const name=myName();if(!name||!ready())return;
   code=c.trim().toUpperCase();if(!/^[A-Z0-9]{4,6}$/.test(code)){toast('קוד לא תקין');return}
-  try{const r=await txn(async t=>{const s=await t.get(roomRef());if(!s.exists())return 'none';const S=s.data();
+  const doJoin=()=>txn(async t=>{const s=await t.get(roomRef());if(!s.exists())return 'none';const S=s.data();
       const me=S.seats.find(x=>x.uid===uid);
       if(me){if(me.name===name)return 'ok';me.name=name}
       else{if(S.seats.length>=9)return 'full';const pl=S.status==='playing',was=(S.left||[]).find(l=>l.uid===uid);
         S.seats.push({uid,name,chips:pl?S.settings.start:0,buy:pl?S.settings.start+(was?was.buy:0):0});if(was){S.left=S.left.filter(l=>l.uid!==uid);t.update(roomRef(),{seats:S.seats,left:S.left});return 'ok'}}
       t.update(roomRef(),{seats:S.seats});return 'ok'});
+  try{let r;try{r=await doJoin()}catch(e){if(!/permission/.test(e.code||''))throw e;await freshAuth();r=await doJoin()}
     if(r==='none')toast('לא מצאתי חדר עם הקוד הזה');else if(r==='full')toast('השולחן מלא (9 שחקנים)');else enter()}
-  catch(e){console.error(e);setConn('err','לא הצלחתי להיכנס. '+explain(e))}}
+  catch(e){console.error(e);setConn('err','לא הצלחתי להיכנס. '+explain(e)+authInfo())}}
 $('joinBtn').onclick=()=>join(new URLSearchParams(location.search).get('room')||'');
 $('codeBtn').onclick=()=>join($('codeIn').value);
 
@@ -1152,7 +1158,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-10.13';
+const APP_V='2026-12-11.1';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
