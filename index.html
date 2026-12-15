@@ -652,7 +652,7 @@ const txn=fn=>withTimeout(F.runTransaction(D,fn));
 
 $('createBtn').onclick=async()=>{const name=myName();if(!name||!ready())return;const b=$('createBtn');b.disabled=true;b.textContent='יוצר חדר…';
   try{for(let tryN=0;;tryN++){code=genCode();
-      try{await withTimeout(F.setDoc(roomRef(),{host:uid,code,status:'lobby',paused:false,settings:{game:'holdem',start:50,sb:1,bb:2,ante:1},seats:[{uid,name,chips:0}],hand:null,handNo:0,created:Date.now()}));break}
+      try{await withTimeout(F.setDoc(roomRef(),{host:uid,code,status:'lobby',paused:false,settings:{game:'holdem',start:50,sb:1,bb:2,ante:1},seats:[{uid,name,chips:0}],members:{[uid]:true},hand:null,handNo:0,created:Date.now()}));break}
       catch(e){if(tryN>0||!/permission/.test(e.code||''))throw e;await freshAuth()}}
     enter()}
   catch(e){console.error(e);setConn('err','לא הצלחתי ליצור חדר. '+explain(e)+authInfo())}finally{b.disabled=false;b.textContent='צור חדר חדש'}};
@@ -661,12 +661,12 @@ async function freshAuth(){try{if(!A.currentUser)await withTimeout(AU.signInAnon
 const authInfo=()=>`<br><code>id ${esc(String(uid||'-').slice(0,6))}/${esc(String(A&&A.currentUser?A.currentUser.uid:'-').slice(0,6))}</code>`;
 async function join(c){const name=myName();if(!name||!ready())return;
   code=c.trim().toUpperCase();if(!/^[A-Z0-9]{4,6}$/.test(code)){toast('קוד לא תקין');return}
-  const doJoin=()=>txn(async t=>{const s=await t.get(roomRef());if(!s.exists())return 'none';const S=s.data();
+  const doJoin=()=>txn(async t=>{const s=await t.get(roomRef());if(!s.exists())return 'none';const S=s.data();const wasMember=!!(S.members||{})[uid];S.members={...(S.members||{}),[uid]:true};
       const me=S.seats.find(x=>x.uid===uid);
-      if(me){if(me.name===name)return 'ok';me.name=name}
+      if(me){if(me.name===name&&wasMember)return 'ok';me.name=name}
       else{if(S.seats.length>=9)return 'full';const pl=S.status==='playing',was=(S.left||[]).find(l=>l.uid===uid);
-        S.seats.push({uid,name,chips:pl?S.settings.start:0,buy:pl?S.settings.start+(was?was.buy:0):0});if(was){S.left=S.left.filter(l=>l.uid!==uid);t.update(roomRef(),{seats:S.seats,left:S.left});return 'ok'}}
-      t.update(roomRef(),{seats:S.seats});return 'ok'});
+        S.seats.push({uid,name,chips:pl?S.settings.start:0,buy:pl?S.settings.start+(was?was.buy:0):0});if(was){S.left=S.left.filter(l=>l.uid!==uid);t.update(roomRef(),{seats:S.seats,left:S.left,members:S.members});return 'ok'}}
+      t.update(roomRef(),{seats:S.seats,members:S.members});return 'ok'});
   try{let r;try{r=await doJoin()}catch(e){if(!/permission/.test(e.code||''))throw e;await freshAuth();r=await doJoin()}
     if(r==='none')toast('לא מצאתי חדר עם הקוד הזה');else if(r==='full')toast('השולחן מלא (9 שחקנים)');else enter()}
   catch(e){console.error(e);setConn('err','לא הצלחתי להיכנס. '+explain(e)+authInfo())}}
@@ -1166,7 +1166,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-15.2';
+const APP_V='2026-12-15.3';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;

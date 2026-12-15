@@ -2,21 +2,43 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /rooms/{room} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null && request.resource.data.host == request.auth.uid;
-      // כל שחקן מעדכן את השולחן בעצמו (מהלכים, הצטרפות), אבל אי אפשר להחליף את מי שפתח את החדר
-      allow update: if request.auth != null && request.resource.data.host == resource.data.host;
-      allow delete: if request.auth != null && resource.data.host == request.auth.uid;
+      function signedIn() { return request.auth != null; }
+      function members() { return get(/databases/$(database)/documents/rooms/$(room)).data.get('members', {}); }
+      function isMember() { return signedIn() && members().get(request.auth.uid, false) == true; }
 
-      // החפיסה של היד הנוכחית
+      // אפשר לפתוח חדר רק אם יודעים את הקוד שלו. אי אפשר לקבל רשימה של כל החדרים
+      allow get: if signedIn();
+      allow list: if false;
+
+      // חדר חדש: רק בשמך, ואתה החבר היחיד בו
+      allow create: if signedIn()
+        && request.resource.data.host == request.auth.uid
+        && request.resource.data.get('members', {}).keys().hasOnly([request.auth.uid])
+        && request.resource.data.seats.size() <= 9;
+
+      // רק מי שבחדר משנה אותו. מי שמצטרף יכול להוסיף רק את עצמו.
+      // אי אפשר להחליף את מי שפתח את החדר, את הקוד או את זמן הפתיחה
+      allow update: if signedIn()
+        && request.resource.data.host == resource.data.host
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.created == resource.data.created
+        && request.resource.data.seats.size() <= 9
+        && (resource.data.get('members', {}).get(request.auth.uid, false) == true
+            || request.resource.data.get('members', {}).diff(resource.data.get('members', {})).affectedKeys().hasOnly([request.auth.uid]));
+
+      allow delete: if signedIn() && resource.data.host == request.auth.uid;
+
+      // החפיסה: רק מי שבחדר
       match /deck/{d} {
-        allow read, write: if request.auth != null;
+        allow read, write: if isMember();
       }
-      // צ'אט השולחן: כל אחד כותב רק בשם עצמו, עד 200 תווים
+      // הצ'אט: רק מי שבחדר קורא וכותב, כל אחד רק בשם עצמו
       match /chat/{id} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
-          && request.resource.data.text is string && request.resource.data.text.size() <= 200;
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 200
+          && request.resource.data.name is string && request.resource.data.name.size() <= 16;
       }
     }
   }
