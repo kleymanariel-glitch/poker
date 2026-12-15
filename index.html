@@ -525,12 +525,16 @@ function applyAction(S,uid,type,amt,deck){const h=S.hand;
 function bjVal(cs){let t=0,a=0;cs.forEach(c=>{const r=c[0];if(r==='A'){t+=11;a++}else if('TJQK'.includes(r))t+=10;else t+=+r});while(t>21&&a){t-=10;a--}return{t,soft:a>0}}
 const isBJ=cs=>cs.length===2&&bjVal(cs).t===21;
 const draw=(h,deck)=>deck[(h.dp++)%deck.length];
+// ההימור המקסימלי שהבנק יכול להרשות: גם אם כולם שמים מקסימום, עושים דאבל ומנצחים, הבנק לא יורד למינוס
+function bjCap(S,h){const bank=seatOf(S,h.dealer),n=h.bj.players.length;return n?Math.floor(bank.chips/(2*n)):0}
 function bjStart(S,h,deck){const di=h.order.indexOf(h.dealer);
   h.k=0;h.dp=0;h.phase='bjmax';h.curBet=0;
   h.bj={max:null,pending:{},hands:{},dealer:[],players:[...h.order.slice(di+1),...h.order.slice(0,di)],turnOrder:[]};
+  h.bj.cap=bjCap(S,h);
+  if(h.bj.cap<1){delete S.settings.bjMaxNow;award(S,{},{},{});h.results.bj=[];h.results.note='לבנק אין מספיק כסף כדי לשלם לכולם, אז מדלגים על היד';return}
   const m=S.settings.bjMaxNow;if(m!=null){delete S.settings.bjMaxNow;bjSetMax(S,h.dealer,m,deck)}}
 function bjSetMax(S,uid,max,deck){const h=S.hand;if(!h||h.phase!=='bjmax'||uid!==h.dealer)return false;
-  max=Math.floor(+max);if(!(max>=1))return false;
+  max=Math.min(Math.floor(+max),h.bj.cap??Infinity);if(!(max>=1))return false;
   h.bj.max=max;h.phase='bjbet';h.bj.players.forEach(u=>h.bj.pending[u]=true);h.seq=(h.seq||0)+1;return true}
 function bjBet(S,uid,amt,deck){const h=S.hand;if(!h||h.phase!=='bjbet'||!h.bj.pending[uid])return false;
   const s=seatOf(S,uid);amt=Math.floor(+amt);if(!(amt>=0&&amt<=Math.min(h.bj.max,s.chips)))return false;
@@ -997,7 +1001,8 @@ function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
   else if(BJ&&!h.results){
     const defMax=R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5));
     if(h.phase==='bjmax'){key='bm'+h.no;
-      html=h.dealer===uid?`<div><b>אתה הבנק! 🏦</b> מה ההימור המקסימלי ביד הזו?</div><div class="row"><input id="bjMaxIn" type="number" inputmode="numeric" min="1" value="${bjMaxVal??defMax}"><button id="bjMaxBtn" style="flex:0 0 auto">קבע</button></div>`
+      const cap=h.bj.cap??defMax;
+      html=h.dealer===uid?`<div><b>אתה הבנק! 🏦</b> מה ההימור המקסימלי ביד הזו?</div><div class="bl">אפשר עד ₪${cap}, כדי שגם אם כולם מנצחים עם דאבל יהיה לך מספיק לשלם</div><div class="row"><input id="bjMaxIn" type="number" inputmode="numeric" min="1" max="${cap}" value="${Math.min(cap,bjMaxVal??defMax)}"><button id="bjMaxBtn" style="flex:0 0 auto">קבע</button></div>`
         :`<div><b>${esc(nameOf(h.dealer))}</b> הבנק, וקובע הימור מקסימלי…</div><button id="bjMaxSkip" class="ghost hide"></button>`}
     else if(h.phase==='bjbet'&&h.bj.pending[uid]){key='bb'+h.no;const mx=Math.min(h.bj.max,me?me.chips:0),val=Math.min(mx,Math.max(1,bjBetVal??Math.ceil(h.bj.max/2)));bjBetVal=val;
       html=`<div>הימור מקסימלי <b>₪${h.bj.max}</b>. כמה אתה שם?</div><input type="range" id="bjRange" min="1" max="${mx}" value="${val}" aria-label="סכום ההימור"><div class="row"><button id="bjBetBtn">להמר ₪${val}</button><button id="bjSit" class="ghost">לא משחק ביד הזו</button></div>`}
@@ -1022,7 +1027,7 @@ function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
   on('discBtn',discard);on('ritProp',ritPropose);on('ritOnce',ritOnce);on('ritYes',()=>ritVote(true));on('ritNo',()=>ritVote(false));
   on('pickOpen',openPick);on('dcYes',()=>dcVote(true));on('dcNo',()=>dcVote(false));
   if($('bjMaxIn'))$('bjMaxIn').oninput=e=>{bjMaxVal=e.target.value};
-  on('bjMaxBtn',()=>{const m=Math.floor(+$('bjMaxIn').value);if(!(m>=1)){toast('הימור מקסימלי לא תקין');return}bjMaxVal=null;
+  on('bjMaxBtn',()=>{const m=Math.floor(+$('bjMaxIn').value),cap=h.bj.cap??Infinity;if(!(m>=1)){toast('הימור מקסימלי לא תקין');return}if(m>cap){toast('הבנק יכול להרשות עד ₪'+cap);$('bjMaxIn').value=cap;return}bjMaxVal=null;
     safe(withDeck((S,d)=>{const ok=bjSetMax(S,uid,m,d);if(ok)S.settings.bjMax=m;return ok}))});
   if($('bjRange'))$('bjRange').oninput=e=>{bjBetVal=+e.target.value;$('bjBetBtn').textContent='להמר ₪'+bjBetVal};
   on('bjBetBtn',()=>{const a=+$('bjRange').value;bjBetVal=null;safe(withDeck((S,d)=>bjBet(S,uid,a,d)))});
@@ -1037,13 +1042,16 @@ function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
 $('mine').onclick=e=>{const c=e.target.closest('.card.pick');if(!c)return;discSel=+c.dataset.j;render()};
 let pickAuto=null,pickG='holdem',bustVal=null;
 function setPick(g){pickG=g;$('pickGames').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));$('pickHint').textContent=HINT[g];$('pickAnteBox').classList.toggle('hide',BLIND_GAMES.includes(g));
-  const bj=g==='blackjack';$('pickAnteBox').querySelector('label').textContent=bj?'הימור מקסימלי ביד הזו':'כמה כל אחד שם לפני הקלפים (אנטה)';
-  $('pickAnte').value=bj?(R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5))):(R.settings.ante??1)}
+  const bj=g==='blackjack',cap=myBjCap();$('pickAnteBox').querySelector('label').textContent=bj?`הימור מקסימלי ביד הזו (עד ₪${cap})`:'כמה כל אחד שם לפני הקלפים (אנטה)';
+  $('pickAnte').value=bj?Math.min(cap,R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5))):(R.settings.ante??1);
+  if(bj&&cap<1)$('pickHint').textContent='אין לך מספיק כסף כדי להיות הבנק מול כולם. בחר משחק אחר.';$('pickGo').disabled=bj&&cap<1}
+// כמה אני יכול להרשות כבנק: גם אם כל השאר שמים מקסימום, עושים דאבל ומנצחים
+function myBjCap(){const me=R.seats.find(x=>x.uid===uid),n=R.seats.filter(x=>x.uid!==uid&&x.chips>0).length;return me&&n?Math.floor(me.chips/(2*n)):0}
 $('pickGames').innerHTML=Object.entries(GAMES).map(([g,n])=>`<button type="button" data-g="${g}">${n}</button>`).join('');
 $('pickGames').querySelectorAll('button').forEach(b=>b.onclick=()=>setPick(b.dataset.g));
 function openPick(){setPick(R.settings.game||'holdem');$('pickOv').classList.remove('hide')}
 $('pickClose').onclick=()=>$('pickOv').classList.add('hide');
-$('pickGo').onclick=()=>{const a=Math.floor(+$('pickAnte').value);if(!BLIND_GAMES.includes(pickG)&&!(a>=(pickG==='blackjack'?1:0))){toast('מספר לא תקין');return}$('pickOv').classList.add('hide');pickGame(pickG,a)};
+$('pickGo').onclick=()=>{const a=Math.floor(+$('pickAnte').value);if(!BLIND_GAMES.includes(pickG)&&!(a>=(pickG==='blackjack'?1:0))){toast('מספר לא תקין');return}if(pickG==='blackjack'&&a>myBjCap()){toast('אתה יכול להרשות עד ₪'+myBjCap());$('pickAnte').value=myBjCap();return}$('pickOv').classList.add('hide');pickGame(pickG,a)};
 function flyDeal(order,k,mi,n,start){
   const tb=$('table'),W=tb.clientWidth,H=tb.clientHeight,cx=W/2,cy=H*.4,now=Date.now();
   for(let r=0;r<k;r++)order.forEach((u,j)=>{
@@ -1080,7 +1088,7 @@ function tick(){if(!R||R.status!=='playing')return;const h=R.hand,now=Date.now()
     if(left<=0&&!tmr[kk+'r']&&R.seats.some(s=>s.uid===uid)){tmr[kk+'r']=1;setTimeout(()=>ritAuto(h.no,!!h.rit.prop),Math.random()*900)}}
   if($('fdBtn'))$('fdBtn').classList.toggle('hide',!(h&&h.discard&&!h.discard[uid]&&T('dd'+h.no)>45000));
   if(h&&h.game==='blackjack'&&!h.results){
-    if(h.phase==='bjmax'&&$('bjMaxSkip')){const b=$('bjMaxSkip'),can=T('bm'+h.no)>30000,def=R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5));b.classList.toggle('hide',!can);
+    if(h.phase==='bjmax'&&$('bjMaxSkip')){const b=$('bjMaxSkip'),can=T('bm'+h.no)>30000,def=Math.min(h.bj.cap??Infinity,R.settings.bjMax||Math.max(1,Math.round((R.settings.start||50)/5)));b.classList.toggle('hide',!can);
       if(can){b.textContent=nameOf(h.dealer)+' לא קובע? מקסימום ₪'+def;b.onclick=()=>safe(withDeck((S,d)=>bjSetMax(S,S.hand.dealer,def,d)))}}
     if(h.phase==='bjbet'&&$('bjBetSkip'))$('bjBetSkip').classList.toggle('hide',!(T('bb'+h.no)>30000))}
   if(R.bustWait){const kb='bw'+R.bustWait.no,left=(window.__BUST_MS||30000)-T(kb);if($('bwCd'))$('bwCd').textContent='('+Math.max(0,Math.ceil(left/1000))+' שנ׳)';
@@ -1158,7 +1166,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-11.1';
+const APP_V='2026-12-15.1';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
