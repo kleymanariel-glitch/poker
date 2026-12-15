@@ -17,7 +17,7 @@
    COLOUR: לבד ירוק עמוק, עץ אגוז, זהב ז'יטונים, קלפים שמנת. TYPE: Rubik. LAYOUT: שולחן למעלה, היד שלך והכפתורים מתחת. */
 :root{--bg:#0a1f17;--felt:#17704a;--felt2:#0c4a30;--rail:#4a2c19;--rail2:#2a170c;--gold:#f2c14e;--gold2:#c9922a;--ink:#f5f2ea;--mute:#a7c2b4;--red:#d5243b;--card:#fffdf6;--panel:#0f2c20}
 *{box-sizing:border-box;min-width:0}
-html{height:100%;background:var(--bg)}
+html{height:100%;background:var(--bg);overflow-x:hidden}
 body{margin:0;min-height:100%;background:radial-gradient(120% 70% at 50% 0%,#16452f,var(--bg)) no-repeat,var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 button,input{font:inherit}
 button{cursor:pointer;border:0;border-radius:14px;min-height:46px;padding:0 18px;font-weight:700;color:#24170a;background:linear-gradient(#f7d06b,var(--gold));box-shadow:0 2px 0 var(--gold2),0 4px 10px #0005;touch-action:manipulation}
@@ -276,7 +276,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 #musicBtn.off{opacity:.5;text-decoration:line-through}
 </style>
 <style>
-#game{min-height:100dvh}
+#game{min-height:100dvh;overflow-x:clip}
 .table.two .center{inset-block-start:27%}
 .fsFloat{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:20;min-height:38px;padding:0 12px;font-size:14px;background:#0008}
 body.ingame .fsFloat,body.fs .fsFloat{display:none}
@@ -842,7 +842,7 @@ function renderLobby(){const isHost=R.host===uid;
   $('lobbyCode').textContent=R.code;$('pCount').textContent='('+R.seats.length+'/9)';
   $('lobbyList').innerHTML=R.seats.map((s,i)=>`<li><span class="av" style="--c:${COLS[i%9]}">${esc(s.name[0]||'?')}</span><span>${esc(s.name)}</span>${s.uid===R.host?'<span class="tag">פתח את החדר</span>':s.uid===uid?'<span class="tag">אתה</span>':''}</li>`).join('');
   $('hostBox').classList.toggle('hide',!isHost);$('waitTxt').classList.toggle('hide',isHost)}
-function seatPos(i,mi,n){const wide=innerWidth>=620,a=(90+(i-mi)*360/n)*Math.PI/180;return{x:50-(wide?47:44)*Math.cos(a),y:50+(wide?44:45)*Math.sin(a)}}
+function seatPos(i,mi,n){const wide=innerWidth>=620,a=(90+(i-mi)*360/n)*Math.PI/180,rx=wide?47:Math.min(44,50-(52/Math.max(300,$('table').clientWidth||innerWidth))*100);return{x:50-rx*Math.cos(a),y:50+(wide?44:45)*Math.sin(a)}}
 function rawCards(h,u){if(!h||!DK||DK.no!==h.no||!h.ps[u])return null;const i=h.order.indexOf(u),k=h.k||2;return DK.deck.slice(k*i,k*i+k)}
 function cardsOf(h,u){const c=rawCards(h,u),d=h&&h.disc&&h.disc[u];if(c&&d!=null&&d>=0)c.splice(d,1);return c}
 const myCards=h=>cardsOf(h,uid);
@@ -1166,7 +1166,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-15.1';
+const APP_V='2026-12-15.2';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
