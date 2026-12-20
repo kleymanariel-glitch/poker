@@ -357,7 +357,8 @@ const firebaseConfig = {
   projectId: "ariel-s-holdem",
   storageBucket: "ariel-s-holdem.firebasestorage.app",
   messagingSenderId: "265630184011",
-  appId: "1:265630184011:web:867272a5cfb791098dd3ce"
+  appId: "1:265630184011:web:867272a5cfb791098dd3ce",
+  measurementId: "G-Q43SJW976W"
 };
 /* ================================== */
 
@@ -593,12 +594,15 @@ function show(id){['setup','home','lobby','game','closed'].forEach(x=>$(x).class
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 $('heroCards').innerHTML=['Qd','Kh','As'].map(c=>cardH(c)).join('');
 
+let AN=null,GA=null;const track=(n,p)=>{try{if(GA)AN.logEvent(GA,n,p||{})}catch(e){}};
 let F,AU,A,D,uid=null,code=null,R=null,DK=null,acting=false;
 async function init(){
   if(firebaseConfig.apiKey.startsWith('PASTE')){show('setup');return}
   const B=window.__FB_BASE||'https://www.gstatic.com/firebasejs/10.12.2/';
   const [app,auth,fs]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
   F=fs;AU=auth;const fa=app.initializeApp(firebaseConfig);
+  // סטטיסטיקות שימוש (Google Analytics של Firebase): כמה משתמשים, חדרים וידיים. אנונימי לגמרי
+  if(!window.__FB_BASE)import(B+'firebase-analytics.js').then(an=>an.isSupported().then(ok=>{if(ok){AN=an;GA=an.getAnalytics(fa)}})).catch(()=>{});
   // אייפון וספארי: שמירת התחברות עם גיבויים, וחיבור ל-Firestore שעובד גם כשהדפדפן חוסם חיבור רציף
   try{A=auth.initializeAuth(fa,{persistence:[auth.indexedDBLocalPersistence,auth.browserLocalPersistence,auth.browserSessionPersistence,auth.inMemoryPersistence].filter(Boolean)})}catch(e){A=auth.getAuth(fa)}
   const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
@@ -654,7 +658,7 @@ $('createBtn').onclick=async()=>{const name=myName();if(!name||!ready())return;c
   try{for(let tryN=0;;tryN++){code=genCode();
       try{await withTimeout(F.setDoc(roomRef(),{host:uid,code,status:'lobby',paused:false,settings:{game:'holdem',start:50,sb:1,bb:2,ante:1},seats:[{uid,name,chips:0}],members:{[uid]:true},hand:null,handNo:0,created:Date.now()}));break}
       catch(e){if(tryN>0||!/permission/.test(e.code||''))throw e;await freshAuth()}}
-    enter()}
+    track('room_created');enter()}
   catch(e){console.error(e);setConn('err','לא הצלחתי ליצור חדר. '+explain(e)+authInfo())}finally{b.disabled=false;b.textContent='צור חדר חדש'}};
 // אם ההתחברות התחלפה או פגה: מרעננים ומעדכנים את המזהה
 async function freshAuth(){try{if(!A.currentUser)await withTimeout(AU.signInAnonymously(A),12000);await A.currentUser.getIdToken(true);uid=A.currentUser.uid}catch(e){console.error(e)}}
@@ -668,6 +672,7 @@ async function join(c){const name=myName();if(!name||!ready())return;
         S.seats.push({uid,name,chips:pl?S.settings.start:0,buy:pl?S.settings.start+(was?was.buy:0):0});if(was){S.left=S.left.filter(l=>l.uid!==uid);t.update(roomRef(),{seats:S.seats,left:S.left,members:S.members});return 'ok'}}
       t.update(roomRef(),{seats:S.seats,members:S.members});return 'ok'});
   try{let r;try{r=await doJoin()}catch(e){if(!/permission/.test(e.code||''))throw e;await freshAuth();r=await doJoin()}
+    if(r==='ok')track('room_joined');
     if(r==='none')toast('לא מצאתי חדר עם הקוד הזה');else if(r==='full')toast('השולחן מלא (9 שחקנים)');else enter()}
   catch(e){console.error(e);setConn('err','לא הצלחתי להיכנס. '+explain(e)+authInfo())}}
 $('joinBtn').onclick=()=>join(new URLSearchParams(location.search).get('room')||'');
@@ -735,6 +740,7 @@ $('startBtn').onclick=async()=>{const st=readForm('l');if(!st)return;const b=$('
       // דילר צ׳ויס מההתחלה: הדילר הראשון בוחר את המשחק, בלי הצבעה
       if(st.mode==='dc'){S.pick={no:(S.handNo||0)+1,dealer:nextDealer(S),game:null};t.set(roomRef(),S);return 'ok'}
       const deck=dealInto(S);t.set(deckRef(),{no:S.hand.no,deck});t.set(roomRef(),S);return 'ok'});
+    if(r==='ok')track('game_started',{game:st.mode==='dc'?'dealers_choice':st.game,players:R?R.seats.length:0});
     if(r==='few')toast('צריך לפחות עוד שחקן אחד')}
   catch(e){toast('לא הצלחתי להתחיל: '+(e.code||e.message))}finally{b.disabled=false}};
 $('setBtn').onclick=()=>{fillForm('s',R.settings);closeArm=0;$('closeRoomBtn').textContent='🛑 המשחק נגמר: לסגור את החדר';$('pauseBtn').textContent=R.paused?'▶ להמשיך לחלק ידיים':'⏸ הפסקה אחרי היד הזאת';$('setOv').classList.remove('hide')};
@@ -781,6 +787,7 @@ async function pickGame(game,ante){
       S.pick.game=game;S.settings.game=game;if(game==='blackjack'){S.settings.bjMax=ante;S.settings.bjMaxNow=ante}else if(ante!=null&&!BLIND_GAMES.includes(game))S.settings.ante=ante;
       const deck=dealInto(S);if(!deck){t.update(roomRef(),{pick:S.pick,settings:S.settings});return 'few'}
       t.set(deckRef(),{no:S.hand.no,deck});t.set(roomRef(),S);return 'ok'});
+    if(r==='ok')track('hand_dealt',{game});
     if(r==='few'){fewChips=true;render()}}catch(e){toast('לא הצלחתי לחלק: '+(e.code||e.message))}}
 async function dealNext(expectNo,manual,force){
   try{const r=await txn(async t=>{const S=(await t.get(roomRef())).data();
@@ -795,6 +802,7 @@ async function dealNext(expectNo,manual,force){
         if(!S.pick.game&&!force)return 'skip'}
       const deck=dealInto(S);if(!deck)return 'few';
       t.set(deckRef(),{no:S.hand.no,deck});t.set(roomRef(),S);return 'ok'});
+    if(r==='ok')track('hand_dealt',{game:R&&R.settings?R.settings.game:''});
     if(r==='few'){fewChips=true;render()}}
   catch(e){if(manual)toast('לא הצלחתי לחלק: '+(e.code||e.message))}}
 async function endHandAct(no,fn){
@@ -1166,7 +1174,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-15.3';
+const APP_V='2026-12-20.1';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
