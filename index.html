@@ -362,7 +362,7 @@ const firebaseConfig = {
 };
 /* ================================== */
 
-//ENGINE-START
+
 const RK='23456789TJQKA';
 const rv=c=>RK.indexOf(c[0])+2;
 function newDeck(){const d=[];for(const s of 'shdc')for(const r of RK)d.push(r+s);const a=new Uint32Array(d.length);crypto.getRandomValues(a);for(let i=d.length-1;i>0;i--){const j=a[i]%(i+1);[d[i],d[j]]=[d[j],d[i]]}return d}
@@ -393,7 +393,15 @@ function bestFor(game,hl,board){if(!String(game).startsWith('omaha'))return best
   for(let a=0;a<hl.length;a++)for(let c=a+1;c<hl.length;c++)for(let x=0;x<board.length;x++)for(let y=x+1;y<board.length;y++)for(let z=y+1;z<board.length;z++){const s=score5([hl[a],hl[c],board[x],board[y],board[z]]);if(!b||cmpS(s,b)>0)b=s}
   return b}
 const HN=['קלף גבוה','זוג','שני זוגות','שלישייה','רצף','צבע','פול האוס','רביעייה','רצף בצבע'];
-const handName=s=>s[0]===8&&s[1]===14?'רויאל פלאש':HN[s[0]];
+const RN={2:'שתיים',3:'שלוש',4:'ארבע',5:'חמש',6:'שש',7:'שבע',8:'שמונה',9:'תשע',10:'עשר',11:'ג׳ק',12:'מלכה',13:'מלך',14:'אס'};
+const RP={2:'שתיים',3:'שלושות',4:'ארבעות',5:'חמישיות',6:'שישיות',7:'שביעיות',8:'שמיניות',9:'תשיעיות',10:'עשרות',11:'ג׳קים',12:'מלכות',13:'מלכים',14:'אסים'};
+const handName=s=>{if(s[0]===8&&s[1]===14)return'רויאל פלאש';const n=HN[s[0]];
+  if(s[0]===6)return n+' '+RP[s[1]]+' על '+RP[s[2]];
+  if(s[0]===7||s[0]===3||s[0]===1)return n+' '+RP[s[1]];
+  if(s[0]===2)return n+' '+RP[s[1]]+' ו'+RP[s[2]];
+  if(s[0]===8||s[0]===4)return n+' עד '+RN[s[1]];
+  if(s[0]===5||s[0]===0)return n+' '+RN[s[1]];
+  return n};
 const seatOf=(S,u)=>S.seats.find(s=>s.uid===u);
 const after=(o,u,k)=>o[(o.indexOf(u)+k)%o.length];
 function nextToAct(h,from){const o=h.order,n=o.length,i0=o.indexOf(from);
@@ -501,7 +509,8 @@ function showdown(S,deck){const h=S.hand;
       w.forEach(u=>{bw[u]=(bw[u]||0)+sh+(rem>0?1:0);rem--})}
     Object.entries(bw).forEach(([u,a])=>{wins[u]=(wins[u]||0)+a;if(!names[u])names[u]=handName(sc[u])});
     byBoard.push({w:Object.entries(bw).map(([uid,amount])=>({uid,amount,hand:handName(sc[uid])}))})});
-  award(S,wins,shown,names);if(boards.length>1)h.results.byBoard=byBoard}
+  award(S,wins,shown,names);if(boards.length>1)h.results.byBoard=byBoard;
+  if(h.returned)h.results.wins=h.results.wins.map(w=>({...w,amount:w.amount-(h.returned[w.uid]||0)})).filter(w=>w.amount>0)}
 function award(S,wins,shown,names){const h=S.hand;
   Object.entries(wins).forEach(([u,a])=>{seatOf(S,u).chips+=a});
   h.results={wins:Object.entries(wins).map(([uid,amount])=>({uid,amount,hand:names[uid]||null})),shown};
@@ -901,7 +910,7 @@ function renderGame(){
       else if(p&&!p.folded&&s.uid!==uid&&!res&&h.phase!=='join'){const a=anAbs(`d${h.no}${s.uid}`,arrive(s.uid),300);mini=Array.from({length:h.disc&&h.disc[s.uid]!=null?k-1:k},()=>cardH(null,a.c+' fade',a.s)).join('')}
       const w0=sres&&sres.wins.find(w=>w.uid===s.uid);
       stt=h&&h.phase==='join'?(h.join.pending[s.uid]?'מחליט…':h.join.in[s.uid]?'בפנים ✔':''):!p?(s.chips===0?'נגמרו הז׳יטונים':h&&h.sat&&h.sat[s.uid]?'דילג על היד':'ייכנס ביד הבאה'):p.folded?'קיפל':h.discard&&h.discard[s.uid]?'בוחר קלף לזריקה…':p.allin&&!res?'אול־אין':(w0&&w0.hand?esc(w0.hand):shown&&h.board.length>=3&&!revealing?esc(handName(bestFor(game,shown,h.board))):'')}
-    const win=sres&&sres.wins.find(w=>w.uid===s.uid),bjr=BJ&&revealing&&res.bj?res.bj.find(o=>o.uid===s.uid):null,pend=revealing?(BJ?(bjr?bjr.back||0:0):((res.wins.find(w=>w.uid===s.uid)||{}).amount||0)):0,betShow=p?(p.bet||(bjr&&bjr.bet)||0):0;
+    const win=sres&&sres.wins.find(w=>w.uid===s.uid),bjr=BJ&&revealing&&res.bj?res.bj.find(o=>o.uid===s.uid):null,pend=revealing?(BJ?(bjr?bjr.back||0:0):(((res.wins.find(w=>w.uid===s.uid)||{}).amount||0)+((h.returned||{})[s.uid]||0))):0,betShow=p?(p.bet||(bjr&&bjr.bet)||0):0;
     const by=y>55,wa=win?an(`w${h.no}${s.uid}`,0,2400):null;
     html+=`<div class="seat ${turn?'turn':''} ${p&&p.folded?'fold':''} ${win?'won':''}" data-u="${esc(s.uid)}" style="right:${x}%;top:${y}%">
       <div class="sheepb">${SHEEP}</div>
@@ -1174,7 +1183,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-20.1';
+const APP_V='2026-12-27.1';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
