@@ -1028,7 +1028,9 @@ function renderGame(){
   if($('tauntBtn'))$('tauntBtn').onclick=()=>endHandAct(h.no,S=>{if(!S.hand.taunt&&S.hand.results.wins.some(w=>w.uid===uid))S.hand.taunt=uid});
   // צעקת הבלוף: בגדול על המסך עד היד הבאה
   const tn=$('taunt');
-  if(sres&&h.taunt){if(tn.dataset.k!==h.no+h.taunt){tn.dataset.k=h.no+h.taunt;tn.innerHTML=SHEEP+`<b>בלפתי אותך יא כבשששש!</b><span>${esc(nameOf(h.taunt))}</span>`}tn.classList.remove('hide')}
+  if(sres&&h.taunt){const k=h.no+h.taunt;if(tn.dataset.k!==k){tn.dataset.k=k;tn.dataset.t=Date.now();tn.innerHTML=SHEEP+`<b>בלפתי אותך יא כבשששש!</b><span>${esc(nameOf(h.taunt))}</span>`;
+      setTimeout(()=>{if(tn.dataset.k===k)tn.classList.add('hide')},3000)}
+    tn.classList.toggle('hide',Date.now()-(+tn.dataset.t||0)>=3000)}
   else{tn.classList.add('hide');tn.dataset.k=''}
   // יד הבאה אוטומטית, אחרי שהקלפים נפתחו
   if(res&&!R.paused&&me&&autoFor!==h.no){autoFor=h.no;fewChips=false;const wait=Math.max(0,rvEnd-now)+NEXT_MS;autoAt=now+wait;setTimeout(()=>dealNext(h.no,false),wait+Math.random()*700)}
@@ -1231,7 +1233,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-29.2';
+const APP_V='2026-12-29.3';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
