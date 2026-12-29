@@ -206,6 +206,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
   </div>
   <div class="table" id="table">
     <div class="gbadge" id="gBadge"></div>
+    <button class="rrBtn hide" id="rrBtn" type="button"></button>
     <div class="center">
       <div class="board" id="board"></div>
       <div class="blab hide" id="blab">לוח 2</div>
@@ -315,6 +316,9 @@ body.ingame .fsFloat,body.fs .fsFloat{display:none}
 .board.b2{min-height:0}
 .table.bfront .center{z-index:6}
 .mine .cards{flex:none}.mine .info{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.rrBtn{position:absolute;z-index:7;left:-4px;bottom:-6px;min-height:30px;padding:0 9px;font-size:12px;border-radius:15px;background:#0009;color:#e6f2eb;border:1.5px solid #ffffff33;box-shadow:none}
+.rrBtn.on{background:var(--gold);color:#24170a;border-color:var(--gold)}
+.rrBtn small{opacity:.8;margin-inline-start:3px}
 </style>
 <button id="fsFloat" class="ghost fsFloat" aria-label="מסך מלא">⛶ מסך מלא</button>
 <div id="gamePop" class="gamePop hide" aria-live="polite"></div>
@@ -475,7 +479,7 @@ function nextStreet(S,deck){const h=S.hand;
   if(h.phase==='river'||actors.length<=1){goAllin(S,deck);return}
   if(h.phase==='preflop'){h.phase='flop';h.board.push(deck[h.dp++],deck[h.dp++],deck[h.dp++])}
   else{h.phase=h.phase==='flop'?'turn':'river';h.board.push(deck[h.dp++])}
-  h.curBet=0;h.minRaise=S.settings.bb;h.order.forEach(u=>h.ps[u].acted=false);
+  h.curBet=0;h.minRaise=S.settings.bb;h.order.forEach(u=>h.ps[u].acted=false);h.rrv=null;
   h.toAct=nextToAct(h,h.dealer)}
 // אין יותר הימורים: אם נשארו קלפים לפתוח, עוצרים להצבעה על ריצה פעמיים
 function goAllin(S,deck){const h=S.hand;
@@ -540,7 +544,7 @@ function applyAction(S,uid,type,amt,deck){const h=S.hand;
       if(inc>=h.minRaise){h.minRaise=inc;h.order.forEach(u=>{if(u!==uid)h.ps[u].acted=false})}
       h.curBet=to;text=p.allin?'אול־אין ₪'+to:(was===0?'הימר ₪'+to:'העלה ל־₪'+to)}
   }else return false;
-  p.acted=true;h.seq=(h.seq||0)+1;h.last={uid,text};advance(S,deck);return true}
+  p.acted=true;h.seq=(h.seq||0)+1;h.last={uid,text};if(h.curBet>0||p.folded)h.rrv=null;advance(S,deck);return true}
 /* ---------- בלאק ג'ק: הדילר הוא הבנק ---------- */
 function bjVal(cs){let t=0,a=0;cs.forEach(c=>{const r=c[0];if(r==='A'){t+=11;a++}else if('TJQK'.includes(r))t+=10;else t+=+r});while(t>21&&a){t-=10;a--}return{t,soft:a>0}}
 const isBJ=cs=>cs.length===2&&bjVal(cs).t===21;
@@ -599,6 +603,20 @@ function bjSettle(S,deck){const h=S.hand,d=h.bj.dealer,pl=h.bj.turnOrder,bank=se
   out.unshift({uid:h.dealer,net:bankNet,text:'הבנק: '+(dv>21?'נשרף ('+dv+')':dbj?'בלאק ג׳ק':dv),bank:true,bet:0,back:bankNet});
   h.pot=0;h.phase='showdown';h.toAct=null;
   h.results={wins:out.filter(o=>o.net>0).map(o=>({uid:o.uid,amount:o.net,hand:o.text})),shown:{},bj:out}}
+
+// צ'ק פרול: כשכל מי שבמשחק מסמן (ואין הימור ברחוב הזה), שורפים את הלוח ופותחים לוח חדש עד הרחוב הבא
+function rrNeed(h){return h.phase==='river'?5:h.board.length+1}
+function canReroll(S){const h=S.hand;return !!h&&h.game!=='blackjack'&&['flop','turn','river'].includes(h.phase)&&!h.discard&&!h.curBet&&h.order.every(u=>!h.ps[u].bet)&&h.dp+5<=52}
+function applyReroll(S,uid,on,deck){const h=S.hand;if(!canReroll(S))return false;const p=h.ps[uid];if(!p||p.folded)return false;
+  h.rrv={...(h.rrv||{})};if(on)h.rrv[uid]=true;else delete h.rrv[uid];
+  const live=h.order.filter(u=>!h.ps[u].folded);
+  if(live.every(u=>h.rrv[u])){const need=rrNeed(h);h.burned=(h.burned||[]).concat(h.board);h.board=deck.slice(h.dp,h.dp+need);h.dp+=need;
+    h.phase=need===4?'turn':'river';h.rrN=(h.rrN||0)+1;h.rrv=null;
+    h.curBet=0;h.minRaise=S.settings.bb;h.order.forEach(u=>h.ps[u].acted=false);
+    h.last={uid,text:"🔄 צ'ק פרול! לוח חדש"};
+    const actors=live.filter(u=>!h.ps[u].allin);
+    if(actors.length<=1){h.toAct=null;goAllin(S,deck)}else h.toAct=nextToAct(h,h.dealer)}
+  h.seq=(h.seq||0)+1;return true}
 
 
 const SHEEP_MS=window.__SHEEP_MS||20000, NEXT_MS=window.__NEXT_MS||9000;
@@ -947,8 +965,8 @@ function renderGame(){
     if(d.length)lab=open&&!revealing?'הבנק: '+bjVal(d).t:'הבנק מראה '+bjVal([d[0]]).t;
     $('board2').classList.add('hide');$('table').classList.remove('two')}
   else{
-    const nb=h?board.findIndex((c,i)=>!seen.has(`b${h.no}-${i}`)):-1;
-    let cards=board.map((c,i)=>{const run=res&&h.ran&&i>=(h.runFrom||0)&&plan.t[i]!=null,a=run?anAbs(`b${h.no}-${i}`,rvStart+plan.t[i],750):an(`b${h.no}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+(run?' turn':' flip'),a.s)}).join('');
+    const nb=h?board.findIndex((c,i)=>!seen.has(`b${h.no}.${h.rrN||0}-${i}`)):-1;
+    let cards=board.map((c,i)=>{const run=res&&h.ran&&i>=(h.runFrom||0)&&plan.t[i]!=null,a=run?anAbs(`b${h.no}.${h.rrN||0}-${i}`,rvStart+plan.t[i],750):an(`b${h.no}.${h.rrN||0}-${i}`,Math.max(0,i-nb)*170,650);return cardH(c,a.c+(run?' turn':' flip'),a.s)}).join('');
     // יד שנגמרה בקיפול: מראים מה היה נפתח
     const ghost=res&&!res.note&&!h.ran&&!Object.keys(res.shown||{}).length&&board.length<5&&DK&&DK.no===h.no?DK.deck.slice(h.dp,h.dp+5-board.length):null;
     if(ghost){cards+=ghost.map((c,i)=>{const a=an(`g${h.no}-${i}`,1300+i*450,750);return cardH(c,'ghost '+a.c+' turn',a.s)}).join('');lab='👀 מה היה נפתח'}
@@ -1014,6 +1032,11 @@ function renderGame(){
   else{tn.classList.add('hide');tn.dataset.k=''}
   // יד הבאה אוטומטית, אחרי שהקלפים נפתחו
   if(res&&!R.paused&&me&&autoFor!==h.no){autoFor=h.no;fewChips=false;const wait=Math.max(0,rvEnd-now)+NEXT_MS;autoAt=now+wait;setTimeout(()=>dealNext(h.no,false),wait+Math.random()*700)}
+  // צ'ק פרול
+  const rb=$('rrBtn'),rp=h&&h.ps&&h.ps[uid],rok=!!(h&&rp&&!rp.folded&&canReroll(R));rb.classList.toggle('hide',!rok);
+  if(rok){const live=h.order.filter(u=>!h.ps[u].folded),n=live.filter(u=>h.rrv&&h.rrv[u]).length,on=!!(h.rrv&&h.rrv[uid]);
+    rb.classList.toggle('on',on);rb.innerHTML=`🔄 צ׳ק פרול${n?`<small>${n}/${live.length}</small>`:''}`;
+    rb.onclick=()=>safe(withDeck((S,d)=>applyReroll(S,uid,!on,d)))}
   fitBoard();
   tick();
 }
@@ -1208,7 +1231,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-29.1';
+const APP_V='2026-12-29.2';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
