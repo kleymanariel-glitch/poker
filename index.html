@@ -305,6 +305,16 @@ body.ingame .fsFloat,body.fs .fsFloat{display:none}
 .led .up{color:#7fd6a8;font-weight:700}.led .dn{color:#f28b82;font-weight:700}
 .closed{max-width:520px;margin:0 auto;padding:30px 18px}
 .newv{position:fixed;inset-inline:12px;top:10px;z-index:90;background:var(--gold);color:#24170a;border-radius:14px;padding:10px 14px;text-align:center;font-weight:700;box-shadow:0 8px 24px #000a;cursor:pointer;max-width:480px;margin:auto}
+
+/* לוח תמיד גלוי: גודל הקלפים נקבע ע"י fitBoard */
+.table{--bw:40px;--bw2:34px}
+@media(min-width:620px){.table{--bw:50px;--bw2:42px}}
+.board .card,.board .slot{width:var(--bw);height:calc(var(--bw)*1.45);font-size:calc(var(--bw)*.4)}
+.board{min-height:calc(var(--bw)*1.45);gap:calc(var(--bw)*.1)}
+.board.b2 .card,.board.b2 .slot{width:var(--bw2);height:calc(var(--bw2)*1.45);font-size:calc(var(--bw2)*.4)}
+.board.b2{min-height:0}
+.table.bfront .center{z-index:6}
+.mine .cards{flex:none}.mine .info{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 </style>
 <button id="fsFloat" class="ghost fsFloat" aria-label="מסך מלא">⛶ מסך מלא</button>
 <div id="gamePop" class="gamePop hide" aria-live="polite"></div>
@@ -1004,8 +1014,23 @@ function renderGame(){
   else{tn.classList.add('hide');tn.dataset.k=''}
   // יד הבאה אוטומטית, אחרי שהקלפים נפתחו
   if(res&&!R.paused&&me&&autoFor!==h.no){autoFor=h.no;fewChips=false;const wait=Math.max(0,rvEnd-now)+NEXT_MS;autoAt=now+wait;setTimeout(()=>dealNext(h.no,false),wait+Math.random()*700)}
+  fitBoard();
   tick();
 }
+
+// מקטין את קלפי הלוח עד שאף מושב לא מסתיר אותם; אם עדיין לא, מעלה את הלוח מעל המושבים
+function fitBoard(){const t=$('table');if(!t)return;t.style.removeProperty('--bw');t.style.removeProperty('--bw2');t.classList.remove('bfront');
+  const cs=getComputedStyle(t),b1=parseFloat(cs.getPropertyValue('--bw'))||40,b2=parseFloat(cs.getPropertyValue('--bw2'))||34,two=t.classList.contains('two');
+  const rects=sel=>[...t.querySelectorAll(sel)].map(e=>e.getBoundingClientRect()).filter(r=>r.width>0);
+  const blocks=rects('.seat .pl,.seat .mini');
+  const hit=()=>{const cards=rects('#board,#board2');
+    return cards.some(a=>blocks.some(b=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1))};
+  const c=t.querySelector('.center');c.style.removeProperty('inset-block-start');
+  if(!hit())return;
+  const tops=['','33%','40%'],start=two?Math.min(b1,b2+4):b1;
+  for(let w=start;w>=24;w-=2){if(w<start){t.style.setProperty('--bw',w+'px');t.style.setProperty('--bw2',(two?w:Math.min(w,b2))+'px')}
+    for(const tp of tops){if(tp)c.style.setProperty('inset-block-start',tp);else c.style.removeProperty('inset-block-start');if(!hit())return}}
+  c.style.removeProperty('inset-block-start');t.classList.add('bfront')}
 function renderVote(h,me,revealing){const v=$('vote');let html='',key='';
   const BJ=h&&h.game==='blackjack';
   if(R.bustWait&&R.bustWait.u[uid]){key='bw'+R.bustWait.no;const v0=bustVal??R.settings.start;
@@ -1183,7 +1208,7 @@ $('musicBtn').onclick=()=>{if(MU.on){musicOff();store.set('pk_music','0')}else{m
 addEventListener('pointerdown',function first(e){if(e.target.closest&&e.target.closest('#musicBtn'))return;removeEventListener('pointerdown',first,true);if(store.get('pk_music')!=='0'&&!MU.on)musicOn()},true);
 musicUI();
 /* ---------- מסך מלא, טבלת כסף, סגירת חדר, גרסה חדשה ---------- */
-const APP_V='2026-12-27.1';
+const APP_V='2026-12-29.1';
 let popFor=null,popT;
 function gamePop(top,big){const p=$('gamePop');p.innerHTML=`<span>${esc(top)}</span><b>${esc(big)}</b>`;p.classList.remove('hide');p.style.animation='none';void p.offsetWidth;p.style.animation='';clearTimeout(popT);popT=setTimeout(()=>p.classList.add('hide'),2300)}
 const goFull=async()=>{const d=document,el=d.documentElement;
